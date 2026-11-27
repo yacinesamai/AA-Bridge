@@ -38,19 +38,21 @@ object WeatherApi {
         )
     }.getOrNull()
 
-    /** French label and an emoji for a WMO weather code. */
-    fun describe(code: Int): Pair<String, String> = when (code) {
-        0 -> "Dégagé" to "☀️"
-        1 -> "Plutôt dégagé" to "🌤️"
-        2 -> "Partiellement nuageux" to "⛅"
-        3 -> "Nuageux" to "☁️"
-        45, 48 -> "Brouillard" to "🌫️"
-        in 51..57 -> "Bruine" to "🌦️"
-        in 61..67 -> "Pluie" to "🌧️"
-        in 71..77 -> "Neige" to "❄️"
-        in 80..82 -> "Averses" to "🌦️"
-        85, 86 -> "Averses de neige" to "🌨️"
-        in 95..99 -> "Orage" to "⛈️"
-        else -> "—" to "🌡️"
+    /** French label and an icon kind for a WMO weather code. */
+    fun describe(code: Int): Pair<String, WeatherKind> = when (code) {
+        0 -> "Dégagé" to WeatherKind.CLEAR
+        1 -> "Plutôt dégagé" to WeatherKind.PARTLY
+        2 -> "Partiellement nuageux" to WeatherKind.PARTLY
+        3 -> "Nuageux" to WeatherKind.CLOUDY
+        45, 48 -> "Brouillard" to WeatherKind.FOG
+        in 51..57 -> "Bruine" to WeatherKind.RAIN
+        in 61..67 -> "Pluie" to WeatherKind.RAIN
+        in 71..77 -> "Neige" to WeatherKind.SNOW
+        in 80..82 -> "Averses" to WeatherKind.RAIN
+        85, 86 -> "Averses de neige" to WeatherKind.SNOW
+        in 95..99 -> "Orage" to WeatherKind.STORM
+        else -> "—" to WeatherKind.CLOUDY
     }
 }
+
+enum class WeatherKind { CLEAR, PARTLY, CLOUDY, FOG, RAIN, SNOW, STORM }
