@@ -21,6 +21,7 @@ import android.view.WindowManager
 class CarDisplay(
     private val context: Context,
     private val onOpenAa: () -> Unit,
+    private val onLaunchApp: (String) -> Unit = {},
 ) {
     enum class Mode { STATUS, AA }
 
@@ -92,7 +93,8 @@ class CarDisplay(
                 mode == Mode.AA && aaVideoSize != null -> aaPresentation(display)
                 else -> {
                     mode = Mode.STATUS
-                    CarStatusPresentation(context, display, screen, onOpenAa)
+                    if (screen == CarScreen.CLOSED) CarHomePresentation(context, display, onOpenAa, onLaunchApp)
+                    else CarStatusPresentation(context, display, screen, onOpenAa)
                 }
             }.also { it.show() }
         } catch (e: WindowManager.InvalidDisplayException) {

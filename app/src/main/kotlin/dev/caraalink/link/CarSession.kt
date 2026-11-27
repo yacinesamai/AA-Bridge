@@ -37,7 +37,7 @@ class CarSession(
     private var encoder: CarVideoEncoder? = null
     private var pxc: PxcChannel? = null
     private val features = CarFeatures(context)
-    private val display = CarDisplay(context, onOpenAa = { openAndroidAuto() })
+    private val display = CarDisplay(context, onOpenAa = { openAndroidAuto() }, onLaunchApp = { launchPhoneApp(it) })
 
     /** The driver left Android Auto on purpose; stay on Closed until they tap to reopen. */
     private fun closeAa() {
@@ -440,9 +440,17 @@ class CarSession(
                 dev.caraalink.settings.AppSettings.setSupportCarPageShownAt(context, System.currentTimeMillis())
                 display.showStatus(CarScreen.SUPPORT)
             } else {
-                openAndroidAuto()
+                // Home screen first (clock, prayer, radio, shortcuts); the driver taps Android Auto.
+                display.showStatus(CarScreen.CLOSED)
             }
         }
+    }
+
+    /** Opens an app on the phone (used by the car home screen's shortcuts). */
+    private fun launchPhoneApp(pkg: String) {
+        val intent = context.packageManager.getLaunchIntentForPackage(pkg)
+            ?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK) ?: return
+        runCatching { context.startActivity(intent) }.onFailure { logger.log("launch $pkg failed: $it") }
     }
 
     @Volatile private var autoLaunchedAa = false
