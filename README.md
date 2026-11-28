@@ -82,6 +82,7 @@ Release builds are signed only when `keystore.properties` (storeFile, storePassw
 
 Based on [CarAALink](https://github.com/JObersi10/CarAALink) by JObersi10. The Android Auto head unit certificate comes from aasdk, see [PROVENANCE.md](app/src/main/assets/aa/PROVENANCE.md).
 
+
 ## License
 
 
