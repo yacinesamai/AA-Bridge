@@ -12,6 +12,10 @@ import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
 import android.util.TypedValue
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
@@ -32,6 +36,7 @@ import dev.caraalink.home.RadioDirectory
 import dev.caraalink.home.RadioPlayer
 import dev.caraalink.home.Station
 import dev.caraalink.home.WeatherApi
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -55,6 +60,7 @@ class CarHomePresentation(
     private lateinit var homePage: View
     private lateinit var prayerPage: View
     private lateinit var radioPage: View
+    private lateinit var ytPage: View
 
     // home
     private lateinit var statusTv: TextView
@@ -72,6 +78,36 @@ class CarHomePresentation(
     private lateinit var dhikrAr: TextView
     private lateinit var dhikrFr: TextView
     private lateinit var hintTv: TextView
+    private lateinit var prayerCard: View
+    private lateinit var playBtn: View
+    private lateinit var statusGroup: View
+    private lateinit var themeGroup: View
+    private var dhikrShift = 0
+
+    // colour themes (background gradient fades from near-black on the left to this colour on the right)
+    private class Theme(val bgEnd: Int, val accent: Int, val accent2: Int)
+    private val themes = listOf(
+        Theme(0xFF1B2433.toInt(), 0xFF14B8A6.toInt(), 0xFF2563EB.toInt()),
+        Theme(0xFF0B2A8F.toInt(), 0xFF3B82F6.toInt(), 0xFF6366F1.toInt()),
+        Theme(0xFF0B6B3A.toInt(), 0xFF22C55E.toInt(), 0xFF14B8A6.toInt()),
+        Theme(0xFF0B6B6B.toInt(), 0xFF2DD4BF.toInt(), 0xFF0EA5E9.toInt()),
+        Theme(0xFF8A5A0A.toInt(), 0xFFF59E0B.toInt(), 0xFFEAB308.toInt()),
+        Theme(0xFF9A1030.toInt(), 0xFFF43F5E.toInt(), 0xFFEF4444.toInt()),
+    )
+    private var themeIdx = context.getSharedPreferences("car_home", Context.MODE_PRIVATE).getInt("theme", 0).coerceIn(0, 5)
+    private val accent get() = themes[themeIdx].accent
+    private val accent2 get() = themes[themeIdx].accent2
+
+    // youtube page
+    private var web: WebView? = null
+    private lateinit var ytContainer: FrameLayout
+    private lateinit var ytKeyboard: View
+    private lateinit var ytKeys: LinearLayout
+    private lateinit var ytQueryTv: TextView
+    private lateinit var fullscreenHolder: FrameLayout
+    private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
+    private var ytQuery = ""
+    private var ytArabic = false
 
     // prayer page
     private lateinit var ppCity: TextView
@@ -106,7 +142,11 @@ class CarHomePresentation(
         homePage = buildHome()
         prayerPage = buildPrayer()
         radioPage = buildRadio()
-        for (p in listOf(homePage, prayerPage, radioPage)) root.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
+        ytPage = buildYoutube()
+        for (p in listOf(homePage, prayerPage, radioPage, ytPage)) root.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
+        fullscreenHolder = FrameLayout(context).apply { setBackgroundColor(Color.BLACK); visibility = View.GONE }
+        root.addView(fullscreenHolder, FrameLayout.LayoutParams(MATCH, MATCH))
+        applyTheme()
         showPage(homePage)
         setContentView(root)
         refreshAll()
@@ -122,6 +162,8 @@ class CarHomePresentation(
     override fun onStop() {
         ui.removeCallbacksAndMessages(null)
         RadioPlayer.listener = null
+        web?.let { it.stopLoading(); it.destroy() }
+        web = null
         super.onStop()
     }
 
@@ -130,8 +172,26 @@ class CarHomePresentation(
     }
 
     private fun showPage(p: View) {
-        for (v in listOf(homePage, prayerPage, radioPage)) v.visibility = if (v === p) View.VISIBLE else View.GONE
+        for (v in listOf(homePage, prayerPage, radioPage, ytPage)) v.visibility = if (v === p) View.VISIBLE else View.GONE
         if (p === radioPage) selectCategory(radioCat)
+        if (p === ytPage) { ensureWeb().onResume() } else { web?.onPause(); ytKeyboard.visibility = View.GONE }
+    }
+
+    private fun pageBackground() = GradientDrawable(
+        GradientDrawable.Orientation.LEFT_RIGHT,
+        intArrayOf(0xFF05070B.toInt(), 0xFF080B11.toInt(), themes[themeIdx].bgEnd),
+    )
+
+    private fun withAlpha(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha shl 24)
+
+    private fun applyTheme() {
+        homePage.background = pageBackground()
+        radioPage.background = pageBackground()
+        ytPage.background = pageBackground()
+        prayerCard.background = gradient(accent, accent2, 26)
+        playBtn.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(accent, accent2)).apply { shape = GradientDrawable.OVAL }
+        styleChips()
+        refreshAll()
     }
 
     // ------------------------------------------------------------------ refresh
@@ -147,7 +207,7 @@ class CarHomePresentation(
         val bat = repo.batteryPercent()
         statusTv.text = if (bat >= 0) "Connecté  ·  Batterie $bat %" else "Connecté"
 
-        val d = Adhkar.current()
+        val d = Adhkar.current(shift = dhikrShift)
         dhikrAr.text = d.ar
         dhikrFr.text = d.fr
 
@@ -179,7 +239,7 @@ class CarHomePresentation(
             ppNext.text = "Prochaine : ${next.prayer.fr}  ·  ${PrayerCalc.untilText(next.minutesAway)}"
             for ((p, cell) in ppCells) {
                 cell.second.text = PrayerCalc.format(times.getValue(p))
-                cell.first.background = if (p == next.prayer) gradient(TEAL, BLUE, 20) else glass(20)
+                cell.first.background = if (p == next.prayer) gradient(accent, accent2, 20) else glass(20)
             }
         } else {
             pName.text = "—"
@@ -220,7 +280,7 @@ class CarHomePresentation(
             val row = LinearLayout(c).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = if (isCur) gradient(0xFF0F5F58.toInt(), 0xFF133B66.toInt(), 16) else glass(16)
+                background = if (isCur) gradient(withAlpha(accent, 0x88), withAlpha(accent2, 0x88), 16) else glass(16)
                 setPadding(dp(12), 0, dp(6), 0)
                 pressable()
                 setOnClickListener { RadioPlayer.play(c, s, radioList) }
@@ -234,7 +294,7 @@ class CarHomePresentation(
             if (s.info.isNotEmpty()) col.addView(tv(s.info, 12f, MUTED))
             row.addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))
             if (isCur && RadioPlayer.playing) {
-                row.addView(ImageView(c).apply { setImageDrawable(CarIcons.icon(CarIcons.PLAY, TEAL)) }, LinearLayout.LayoutParams(dp(20), dp(20)))
+                row.addView(ImageView(c).apply { setImageDrawable(CarIcons.icon(CarIcons.PLAY, accent)) }, LinearLayout.LayoutParams(dp(20), dp(20)))
             }
             val star = ImageView(c).apply {
                 setImageDrawable(CarIcons.icon(if (fav) CarIcons.STAR else CarIcons.STAR_OUTLINE, if (fav) AMBER else MUTED))
@@ -247,13 +307,17 @@ class CarHomePresentation(
         }
     }
 
-    private fun selectCategory(cat: String) {
-        radioCat = cat
+    private fun styleChips() {
         for ((k, chip) in rChips) {
-            val on = k == cat
-            chip.background = if (on) gradient(TEAL, BLUE, 22) else glass(22)
+            val on = k == radioCat
+            chip.background = if (on) gradient(accent, accent2, 22) else glass(22)
             chip.setTextColor(if (on) Color.WHITE else MUTED)
         }
+    }
+
+    private fun selectCategory(cat: String) {
+        radioCat = cat
+        styleChips()
         rScroll.scrollTo(0, 0)
         val c = context
         when (cat) {
@@ -283,19 +347,45 @@ class CarHomePresentation(
         val page = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(16), dp(22), dp(14))
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF070B16.toInt(), 0xFF0D1B2E.toInt(), 0xFF0A1424.toInt()))
         }
 
         val top = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
 
         // clock
         val clock = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
-        val statusRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        statusRow.addView(View(context).apply {
+        statusTv = tv("", 16f, MUTED)
+        val statusGroupRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        statusGroupRow.addView(View(context).apply {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF22C55E.toInt()) }
         }, LinearLayout.LayoutParams(dp(9), dp(9)).apply { marginEnd = dp(8) })
-        statusTv = tv("", 14f, MUTED)
-        statusRow.addView(statusTv)
+        statusGroupRow.addView(statusTv)
+        statusGroup = statusGroupRow
+        val themeRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE }
+        for ((i, t) in themes.withIndex()) {
+            themeRow.addView(View(context).apply {
+                background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(t.accent, t.bgEnd)).apply {
+                    shape = GradientDrawable.OVAL
+                    setStroke(dp(2), 0x99FFFFFF.toInt())
+                }
+                pressable()
+                setOnClickListener {
+                    themeIdx = i
+                    context.getSharedPreferences("car_home", Context.MODE_PRIVATE).edit().putInt("theme", i).apply()
+                    statusGroup.visibility = View.VISIBLE
+                    themeGroup.visibility = View.GONE
+                    applyTheme()
+                }
+            }, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(10) })
+        }
+        themeGroup = themeRow
+        val statusRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        statusRow.addView(roundButton(CarIcons.PALETTE, 36) {
+            val open = themeGroup.visibility == View.VISIBLE
+            themeGroup.visibility = if (open) View.GONE else View.VISIBLE
+            statusGroup.visibility = if (open) View.VISIBLE else View.GONE
+        }, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(12) })
+        statusRow.addView(statusGroupRow)
+        statusRow.addView(themeRow)
         clockTv = tv("--:--", 88f, TEXT).apply { typeface = Typeface.create("sans-serif-light", Typeface.NORMAL) }
         dateTv = tv("", 19f, TEXT, bold = true)
         hijriTv = tv("", 15f, GOLD)
@@ -318,8 +408,8 @@ class CarHomePresentation(
         val wRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         wRow.addView(wIcon, LinearLayout.LayoutParams(dp(58), dp(58)).apply { marginEnd = dp(10) })
         wRow.addView(wTemp)
-        wDesc = tv("", 14f, TEXT)
-        wExtra = tv("", 12f, MUTED)
+        wDesc = tv("", 15f, TEXT)
+        wExtra = tv("", 14f, MUTED)
         weather.addView(wCity)
         weather.addView(wRow)
         weather.addView(wDesc)
@@ -330,9 +420,6 @@ class CarHomePresentation(
         val prayer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF0F766E.toInt(), 0xFF1D4ED8.toInt())).apply {
-                cornerRadius = dp(26).toFloat()
-            }
             setPadding(dp(18), dp(10), dp(18), dp(10))
             pressable()
             setOnClickListener { showPage(prayerPage) }
@@ -343,7 +430,7 @@ class CarHomePresentation(
         pHead.addView(tv("Prochaine prière", 13f, 0xCCFFFFFF.toInt()))
         pName = tv("", 36f, Color.WHITE, bold = true)
         pTime = tv("", 24f, Color.WHITE)
-        pIn = tv("", 14f, 0xCCFFFFFF.toInt())
+        pIn = tv("", 15f, 0xCCFFFFFF.toInt())
         val pFoot = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL or Gravity.END }
         pFoot.addView(tv("Tous les horaires", 13f, Color.WHITE, bold = true))
         pFoot.addView(ImageView(context).apply { setImageDrawable(CarIcons.icon(CarIcons.CHEVRON_RIGHT, Color.WHITE)) },
@@ -353,6 +440,7 @@ class CarHomePresentation(
         prayer.addView(pTime)
         prayer.addView(pIn)
         prayer.addView(pFoot, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+        prayerCard = prayer
         top.addView(prayer, LinearLayout.LayoutParams(0, MATCH, 1f))
         page.addView(top, LinearLayout.LayoutParams(MATCH, 0, 1.6f))
 
@@ -362,9 +450,14 @@ class CarHomePresentation(
             gravity = Gravity.CENTER
             background = glass(26)
             setPadding(dp(24), dp(6), dp(24), dp(6))
+            pressable()
+            setOnClickListener { dhikrShift++; refreshAll() }
         }
-        dhikrAr = tv("", 26f, 0xFFF3D9A4.toInt(), gravity = Gravity.CENTER)
-        dhikrFr = tv("", 12f, MUTED, gravity = Gravity.CENTER)
+        dhikrAr = tv("", 31f, Color.WHITE, gravity = Gravity.CENTER).apply {
+            typeface = Typeface.create("serif", Typeface.NORMAL)
+            setLineSpacing(0f, 1.1f)
+        }
+        dhikrFr = tv("", 15f, 0xFFC9D4E2.toInt(), gravity = Gravity.CENTER)
         dhikr.addView(dhikrAr)
         dhikr.addView(dhikrFr)
         page.addView(dhikr, LinearLayout.LayoutParams(MATCH, 0, 0.85f).apply { topMargin = dp(10); bottomMargin = dp(10) })
@@ -372,12 +465,11 @@ class CarHomePresentation(
         // shortcuts
         val tiles = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val items = listOf(
-            Tile(CarIcons.icon(CarIcons.CAR, Color.WHITE), 0xFF3B82F6.toInt(), 0xFF6366F1.toInt(), "Android Auto") { onOpenAa() },
-            // Google Maps runs inside Android Auto, so Maps opens Android Auto.
-            Tile(CarIcons.icon(CarIcons.MAP, Color.WHITE), 0xFF22C55E.toInt(), 0xFF14B8A6.toInt(), "Maps") { onOpenAa() },
-            Tile(CarIcons.icon(CarIcons.TV, Color.WHITE), 0xFFF97316.toInt(), 0xFFEF4444.toInt(), "Yacine TV") { launchByLabel("yacine", "Yacine TV") },
-            Tile(CarIcons.icon(CarIcons.RADIO, Color.WHITE), 0xFFA855F7.toInt(), 0xFFEC4899.toInt(), "Radio") { showPage(radioPage) },
-            Tile(CarIcons.mosque(Color.WHITE), 0xFFF59E0B.toInt(), 0xFFEAB308.toInt(), "Prière") { showPage(prayerPage) },
+            Tile(CarIcons.icon(CarIcons.CAR, Color.WHITE), 0xFF2563EB.toInt(), 0xFF4F46E5.toInt(), "Android Auto") { onOpenAa() },
+            Tile(CarIcons.icon(CarIcons.PLAY, Color.WHITE), 0xFFDC2626.toInt(), 0xFF991B1B.toInt(), "YouTube") { showPage(ytPage) },
+            Tile(CarIcons.icon(CarIcons.TV, Color.WHITE), 0xFFEA580C.toInt(), 0xFFB45309.toInt(), "Yacine TV") { launchByLabel("yacine", "Yacine TV") },
+            Tile(CarIcons.icon(CarIcons.RADIO, Color.WHITE), 0xFF9333EA.toInt(), 0xFFDB2777.toInt(), "Radio") { showPage(radioPage) },
+            Tile(CarIcons.mosque(Color.WHITE), 0xFFD97706.toInt(), 0xFFA16207.toInt(), "Prière") { showPage(prayerPage) },
         )
         for ((i, t) in items.withIndex()) {
             tiles.addView(tileView(t), LinearLayout.LayoutParams(0, MATCH, 1f).apply { if (i > 0) marginStart = dp(10) })
@@ -414,8 +506,8 @@ class CarHomePresentation(
                 setPadding(dp(4), dp(10), dp(4), dp(10))
             }
             val time = tv("--:--", 30f, Color.WHITE, bold = true, gravity = Gravity.CENTER)
-            cell.addView(tv(p.ar, 26f, GOLD, bold = true, gravity = Gravity.CENTER))
-            cell.addView(tv(p.fr, 14f, 0xCCFFFFFF.toInt(), gravity = Gravity.CENTER))
+            cell.addView(tv(p.ar, 28f, GOLD, gravity = Gravity.CENTER).apply { typeface = Typeface.create("serif", Typeface.BOLD) })
+            cell.addView(tv(p.fr, 15f, 0xCCFFFFFF.toInt(), gravity = Gravity.CENTER))
             cell.addView(View(context).apply { setBackgroundColor(0x33FFFFFF) },
                 LinearLayout.LayoutParams(dp(36), dp(1)).apply { topMargin = dp(10); bottomMargin = dp(10) })
             cell.addView(time)
@@ -430,7 +522,6 @@ class CarHomePresentation(
         val page = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(14), dp(22), dp(14))
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF140B26.toInt(), 0xFF0B1426.toInt()))
         }
         val header = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         header.addView(backButton(), LinearLayout.LayoutParams(dp(46), dp(46)))
@@ -455,12 +546,12 @@ class CarHomePresentation(
 
         now.addView(roundButton(CarIcons.PREV, 44) { RadioPlayer.previous(context) }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(8) })
         val playBtn = FrameLayout(context).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(TEAL, BLUE)).apply { shape = GradientDrawable.OVAL }
             pressable()
             setOnClickListener { RadioPlayer.togglePause() }
         }
         rPlayIcon = ImageView(context)
         playBtn.addView(rPlayIcon, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
+        this.playBtn = playBtn
         now.addView(playBtn, LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginEnd = dp(8) })
         now.addView(roundButton(CarIcons.NEXT, 44) { RadioPlayer.next(context) }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(8) })
         now.addView(roundButton(CarIcons.STOP, 44) { RadioPlayer.stop() }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(14) })
@@ -512,6 +603,158 @@ class CarHomePresentation(
         return page
     }
 
+    // ------------------------------------------------------------------ YouTube
+
+    private fun buildYoutube(): View {
+        val page = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+        }
+        val bar = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        bar.addView(backButton(), LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(10) })
+        bar.addView(roundButton(CarIcons.CHEVRON_LEFT, 46) { web?.let { if (it.canGoBack()) it.goBack() } },
+            LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(10) })
+        bar.addView(roundButton(CarIcons.REFRESH, 46) { web?.reload() },
+            LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(10) })
+        bar.addView(tv("YouTube", 20f, Color.WHITE, bold = true).apply { setPadding(dp(8), 0, 0, 0) })
+        bar.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+        val search = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = gradient(0xFFDC2626.toInt(), 0xFF991B1B.toInt(), 24)
+            setPadding(dp(18), 0, dp(20), 0)
+            pressable()
+            setOnClickListener { ytKeyboard.visibility = if (ytKeyboard.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+        }
+        search.addView(ImageView(context).apply { setImageDrawable(CarIcons.icon(CarIcons.SEARCH, Color.WHITE)) },
+            LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(8) })
+        search.addView(tv("Rechercher", 16f, Color.WHITE, bold = true))
+        bar.addView(search, LinearLayout.LayoutParams(WRAP, dp(46)))
+        page.addView(bar, LinearLayout.LayoutParams(MATCH, dp(46)).apply { bottomMargin = dp(10) })
+
+        ytContainer = FrameLayout(context).apply { background = glass(18) }
+        ytKeyboard = buildKeyboard()
+        ytKeyboard.visibility = View.GONE
+        ytContainer.addView(ytKeyboard, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+        page.addView(ytContainer, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        return page
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun ensureWeb(): WebView {
+        web?.let { return it }
+        val w = WebView(context)
+        w.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            loadWithOverviewMode = true
+            useWideViewPort = true
+            setSupportZoom(false)
+            cacheMode = WebSettings.LOAD_DEFAULT
+        }
+        w.setBackgroundColor(Color.BLACK)
+        w.webViewClient = WebViewClient()
+        w.webChromeClient = object : WebChromeClient() {
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                fullscreenCallback = callback
+                fullscreenHolder.removeAllViews()
+                fullscreenHolder.addView(view, FrameLayout.LayoutParams(MATCH, MATCH))
+                fullscreenHolder.visibility = View.VISIBLE
+            }
+
+            override fun onHideCustomView() {
+                fullscreenHolder.removeAllViews()
+                fullscreenHolder.visibility = View.GONE
+                fullscreenCallback?.onCustomViewHidden()
+                fullscreenCallback = null
+            }
+        }
+        ytContainer.addView(w, 0, FrameLayout.LayoutParams(MATCH, MATCH))
+        w.loadUrl("https://m.youtube.com/")
+        web = w
+        return w
+    }
+
+    /** On-screen keyboard (the car has none): AZERTY or Arabic, then Rechercher. */
+    private fun buildKeyboard(): View {
+        val panel = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(0xF2101826.toInt())
+                cornerRadii = floatArrayOf(dp(18).toFloat(), dp(18).toFloat(), dp(18).toFloat(), dp(18).toFloat(), 0f, 0f, 0f, 0f)
+            }
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        ytQueryTv = tv("", 20f, Color.WHITE).apply {
+            background = glass(14)
+            setPadding(dp(14), 0, dp(14), 0)
+            gravity = Gravity.CENTER_VERTICAL
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.START
+        }
+        panel.addView(ytQueryTv, LinearLayout.LayoutParams(MATCH, dp(44)).apply { bottomMargin = dp(8) })
+        ytKeys = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        panel.addView(ytKeys, LinearLayout.LayoutParams(MATCH, WRAP))
+        rebuildKeys()
+        return panel
+    }
+
+    private fun rebuildKeys() {
+        ytKeys.removeAllViews()
+        val rows = if (ytArabic) {
+            listOf("ضصثقفغعهخحجد", "شسيبلاتنمكط", "ئءؤرىةوزظذ")
+        } else {
+            listOf("1234567890", "azertyuiop", "qsdfghjklm", "wxcvbn'-.")
+        }
+        for (r in rows) {
+            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            for (ch in r) {
+                row.addView(keyText(ch.toString()) { typeKey(ch.toString()) }, LinearLayout.LayoutParams(0, MATCH, 1f).apply {
+                    marginStart = dp(3); marginEnd = dp(3)
+                })
+            }
+            ytKeys.addView(row, LinearLayout.LayoutParams(MATCH, dp(42)).apply { bottomMargin = dp(6) })
+        }
+        val last = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        val m = dp(3)
+        last.addView(keyText(if (ytArabic) "ABC" else "عربي") { ytArabic = !ytArabic; rebuildKeys() },
+            LinearLayout.LayoutParams(0, MATCH, 1.4f).apply { marginStart = m; marginEnd = m })
+        last.addView(keyText("espace") { typeKey(" ") }, LinearLayout.LayoutParams(0, MATCH, 4f).apply { marginStart = m; marginEnd = m })
+        last.addView(keyIcon(CarIcons.BACKSPACE) { if (ytQuery.isNotEmpty()) { ytQuery = ytQuery.dropLast(1); ytQueryTv.text = ytQuery } },
+            LinearLayout.LayoutParams(0, MATCH, 1.4f).apply { marginStart = m; marginEnd = m })
+        last.addView(keyText("Rechercher", accentFill = true) { ytSearch() },
+            LinearLayout.LayoutParams(0, MATCH, 2.4f).apply { marginStart = m; marginEnd = m })
+        ytKeys.addView(last, LinearLayout.LayoutParams(MATCH, dp(46)))
+    }
+
+    private fun typeKey(c: String) {
+        if (ytQuery.length < 80) ytQuery += c
+        ytQueryTv.text = ytQuery
+    }
+
+    private fun ytSearch() {
+        val q = ytQuery.trim()
+        if (q.isEmpty()) return
+        ensureWeb().loadUrl("https://m.youtube.com/results?search_query=" + URLEncoder.encode(q, "UTF-8"))
+        ytKeyboard.visibility = View.GONE
+    }
+
+    private fun keyText(label: String, accentFill: Boolean = false, onClick: () -> Unit): View =
+        tv(label, 19f, Color.WHITE, bold = accentFill, gravity = Gravity.CENTER).apply {
+            background = if (accentFill) gradient(0xFFDC2626.toInt(), 0xFF991B1B.toInt(), 12) else glass(12)
+            pressable()
+            setOnClickListener { onClick() }
+        }
+
+    private fun keyIcon(svg: String, onClick: () -> Unit): View = FrameLayout(context).apply {
+        background = glass(12)
+        pressable()
+        setOnClickListener { onClick() }
+        addView(ImageView(context).apply { setImageDrawable(CarIcons.icon(svg, Color.WHITE)) },
+            FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private class Tile(val icon: Drawable, val c1: Int, val c2: Int, val label: String, val onClick: () -> Unit)
@@ -523,7 +766,7 @@ class CarHomePresentation(
         pressable()
         setOnClickListener { t.onClick() }
         addView(badge(t.icon, t.c1, t.c2, 60), LinearLayout.LayoutParams(dp(60), dp(60)))
-        addView(tv(t.label, 16f, TEXT, bold = true, gravity = Gravity.CENTER), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
+        addView(tv(t.label, 17f, TEXT, bold = true, gravity = Gravity.CENTER), LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
     }
 
     private fun launchByLabel(needle: String, name: String) {
@@ -590,7 +833,7 @@ class CarHomePresentation(
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
     private fun glass(radiusDp: Int): GradientDrawable = GradientDrawable().apply {
-        setColor(0x17FFFFFF)
+        setColor(0x66000000)
         cornerRadius = dp(radiusDp).toFloat()
         setStroke(dp(1), 0x26FFFFFF)
     }
@@ -615,7 +858,5 @@ class CarHomePresentation(
         val MUTED = Color.parseColor("#93A4B8")
         val AMBER = Color.parseColor("#FBBF24")
         val GOLD = Color.parseColor("#E8C27A")
-        val TEAL = Color.parseColor("#14B8A6")
-        val BLUE = Color.parseColor("#2563EB")
     }
 }

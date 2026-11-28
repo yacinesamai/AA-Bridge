@@ -1,11 +1,19 @@
 package dev.caraalink.home
 
 import android.content.Context
-import android.media.AudioAttributes
-import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
-import android.os.PowerManager
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import org.json.JSONException
 import java.io.File
 import java.net.HttpURLConnection
@@ -14,10 +22,13 @@ import java.net.URL
 data class Station(val name: String, val url: String, val info: String = "")
 
 /**
- * Internet radio played by the phone (sound reaches the car over the phone's Bluetooth,
- * like the rest of the app's media). Favorites are kept in preferences; "playlist" steps
- * through the favorites only. Call everything except [RadioDirectory.fetch] from the main thread.
+ * Internet radio played by the phone with ExoPlayer: one player kept alive, a very small start
+ * buffer (a station starts in about a second) and an instant switch between stations. Sound
+ * reaches the car over the phone's Bluetooth, like the rest of the app's media.
+ * Favorites are kept in preferences; "playlist" steps through the favorites only.
+ * Call everything except [RadioDirectory.fetch] from the main thread.
  */
+@OptIn(UnstableApi::class)
 object RadioPlayer {
     /** Called on the main thread whenever what's playing changes. */
     var listener: (() -> Unit)? = null
@@ -31,7 +42,8 @@ object RadioPlayer {
         private set
 
     private val main = Handler(Looper.getMainLooper())
-    private var player: MediaPlayer? = null
+    private var player: ExoPlayer? = null
+    private var appContext: Context? = null
     private var queue: List<Station> = emptyList()
     private var errorsInRow = 0
 
@@ -82,53 +94,74 @@ object RadioPlayer {
 
     // ---- playback ----
 
+    private fun ensurePlayer(app: Context): ExoPlayer {
+        player?.let { return it }
+        val http = DefaultHttpDataSource.Factory()
+            .setUserAgent("CarHome/1.0")
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(6000)
+            .setReadTimeoutMs(8000)
+        // Start after 0.4 s of audio instead of the multi-second default.
+        val load = DefaultLoadControl.Builder().setBufferDurationsMs(2000, 20000, 400, 1000).build()
+        val p = ExoPlayer.Builder(app)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(http))
+            .setLoadControl(load)
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
+                true,
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build()
+        p.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_BUFFERING && current != null) {
+                    status = if (playing) "Mise en mémoire…" else "Connexion…"
+                }
+                listener?.invoke()
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                playing = isPlaying
+                if (isPlaying) {
+                    status = "En lecture"
+                    errorsInRow = 0
+                }
+                listener?.invoke()
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                onFailed()
+            }
+        })
+        player = p
+        return p
+    }
+
     fun play(context: Context, s: Station, from: List<Station>, playlist: Boolean = false) {
-        release()
+        val app = context.applicationContext
+        appContext = app
+        val p = ensurePlayer(app)
         playlistMode = playlist
         queue = from
         current = s
         status = "Connexion…"
         playing = false
-        val app = context.applicationContext
-        val mp = MediaPlayer()
-        player = mp
-        try {
-            mp.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build(),
-            )
-            mp.setWakeMode(app, PowerManager.PARTIAL_WAKE_LOCK)
-            mp.setDataSource(s.url)
-            mp.setOnPreparedListener {
-                if (player === it) {
-                    it.start()
-                    playing = true
-                    status = "En lecture"
-                    errorsInRow = 0
-                    listener?.invoke()
-                }
-            }
-            mp.setOnErrorListener { failed, _, _ ->
-                if (player === failed) onFailed(app)
-                true
-            }
-            mp.prepareAsync()
-        } catch (e: Exception) {
-            onFailed(app)
-        }
+        p.setMediaItem(MediaItem.fromUri(s.url))
+        p.prepare()
+        p.playWhenReady = true
         listener?.invoke()
     }
 
-    private fun onFailed(context: Context) {
+    private fun onFailed() {
         playing = false
         status = "Flux indisponible"
         errorsInRow++
-        release()
+        player?.stop()
         listener?.invoke()
-        val size = (if (playlistMode) favorites(context) else queue).size
-        if (playlistMode && size > 1 && errorsInRow < size) main.postDelayed({ step(context, +1) }, 1500)
+        val ctx = appContext ?: return
+        val size = (if (playlistMode) favorites(ctx) else queue).size
+        if (playlistMode && size > 1 && errorsInRow < size) main.postDelayed({ step(ctx, +1) }, 800)
     }
 
     fun startPlaylist(context: Context) {
@@ -154,26 +187,26 @@ object RadioPlayer {
     }
 
     fun togglePause() {
-        val mp = player ?: return
-        runCatching {
-            if (playing) { mp.pause(); playing = false; status = "En pause" }
-            else { mp.start(); playing = true; status = "En lecture" }
+        val p = player ?: return
+        when {
+            p.playbackState == Player.STATE_IDLE && current != null -> {
+                status = "Connexion…"
+                p.prepare()
+                p.play()
+            }
+            p.playWhenReady -> { p.pause(); playing = false; status = "En pause" }
+            else -> { p.play(); status = "En lecture" }
         }
         listener?.invoke()
     }
 
     fun stop() {
-        release()
+        player?.stop()
+        player?.clearMediaItems()
         current = null
         playing = false
         status = ""
         listener?.invoke()
-    }
-
-    private fun release() {
-        val mp = player ?: return
-        player = null
-        runCatching { mp.release() }
     }
 }
 
