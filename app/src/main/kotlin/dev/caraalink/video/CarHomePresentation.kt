@@ -33,6 +33,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -41,6 +42,10 @@ import androidx.media3.common.util.UnstableApi
 import dev.caraalink.home.Adhkar
 import dev.caraalink.home.AppLauncher
 import dev.caraalink.home.CallController
+import dev.caraalink.home.QuranPlayer
+import dev.caraalink.home.CarDataPermissionActivity
+import dev.caraalink.home.CallHistory
+import dev.caraalink.home.CallEntry
 import dev.caraalink.home.Contact
 import dev.caraalink.home.HijriDate
 import dev.caraalink.home.HomeRepository
@@ -58,6 +63,8 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+
+private data class AgendaEvent(val title: String, val start: Long, val location: String)
 
 /** A rainbow bar: slide a finger to pick a hue (saturation and brightness are fixed per bar). */
 private class HueBar(
