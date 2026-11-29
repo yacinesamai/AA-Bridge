@@ -37,6 +37,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.media3.common.util.UnstableApi
 import dev.caraalink.home.Adhkar
 import dev.caraalink.home.AppLauncher
 import dev.caraalink.home.CallController
@@ -129,6 +130,7 @@ private class ToggleView(
  * home (time, weather, prayer, dhikr), prayer times, radio, YouTube and appearance.
  * Plain views and vector icons, sized with the car display's own density.
  */
+@OptIn(UnstableApi::class)
 class CarHomePresentation(
     context: Context,
     display: Display,

@@ -17,7 +17,7 @@ data class QuranReciter(val id: String, val name: String)
 data class QuranSurah(val number: Int, val arabic: String, val transliteration: String, val ayahs: Int)
 
 /** Streams complete surah recordings; no audio files are downloaded or retained by AA-Bridge. */
-@UnstableApi
+@OptIn(UnstableApi::class)
 object QuranPlayer {
     val reciters = listOf(
         QuranReciter("ar.alafasy", "Mishary Alafasy"),
