@@ -3,6 +3,11 @@ package dev.caraalink.video
 import android.annotation.SuppressLint
 import android.app.Presentation
 import android.content.Context
+import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
+import android.provider.CalendarContract
+import android.database.Cursor
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -51,6 +56,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 /** A rainbow bar: slide a finger to pick a hue (saturation and brightness are fixed per bar). */
 private class HueBar(
@@ -142,6 +148,10 @@ class CarHomePresentation(
     private val accent get() = accentColor
     private val accent2 get() = shiftHue(accentColor, 28f)
     private val primaryViews = ArrayList<TextView>()
+    private val allTextViews = ArrayList<TextView>()
+    private var fontFamily = prefs.getString("font_family", "sans-serif") ?: "sans-serif"
+    private var widgetScale = prefs.getFloat("widget_scale", 1f).coerceIn(0.85f, 1.15f)
+    private var widgetAlpha = prefs.getFloat("widget_alpha", 0.72f).coerceIn(0.25f, 1f)
 
     private lateinit var content: FrameLayout
     private lateinit var homePage: View
@@ -150,6 +160,8 @@ class CarHomePresentation(
     private lateinit var ytPage: View
     private lateinit var appearancePage: View
     private lateinit var phonePage: View
+    private lateinit var quranPage: View
+    private lateinit var agendaPage: View
     private val pages = ArrayList<View>()
     private var currentPage: View? = null
 
@@ -224,6 +236,21 @@ class CarHomePresentation(
     private var phArabic = false
     private var contacts: List<Contact> = emptyList()
     private var contactsLoaded = false
+    private var phoneMode = "contacts"
+    private var callHistory: List<CallEntry> = emptyList()
+    private var callHistoryLoaded = false
+
+    // Quran page
+    private lateinit var quranNow: TextView
+    private lateinit var quranStatus: TextView
+    private lateinit var quranList: LinearLayout
+    private lateinit var quranReciters: LinearLayout
+    private lateinit var quranPlayIcon: ImageView
+    private var selectedReciter = prefs.getString("quran_reciter", "ar.alafasy") ?: "ar.alafasy"
+
+    // Agenda page
+    private lateinit var agendaList: LinearLayout
+    private lateinit var agendaStatus: TextView
 
     // appearance page
     private lateinit var swatchAccent: View
@@ -251,7 +278,9 @@ class CarHomePresentation(
         ytPage = buildYoutube()
         appearancePage = buildAppearance()
         phonePage = buildPhone()
-        pages.addAll(listOf(homePage, prayerPage, radioPage, ytPage, appearancePage, phonePage))
+        quranPage = buildQuran()
+        agendaPage = buildAgenda()
+        pages.addAll(listOf(homePage, prayerPage, radioPage, ytPage, appearancePage, phonePage, quranPage, agendaPage))
         for (p in pages) content.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
         body.addView(buildRail(), LinearLayout.LayoutParams(dp(96), MATCH))
         body.addView(content, LinearLayout.LayoutParams(0, MATCH, 1f))
@@ -271,6 +300,7 @@ class CarHomePresentation(
     override fun onStart() {
         super.onStart()
         RadioPlayer.listener = { refreshRadio() }
+        QuranPlayer.listener = { refreshQuranState() }
         CallController.onChange = { onCallChanged() }
         CallController.start(context)
         ui.post(tick)
@@ -280,6 +310,7 @@ class CarHomePresentation(
         ui.removeCallbacksAndMessages(null)
         RadioPlayer.listener = null
         CallController.onChange = null
+        QuranPlayer.listener = null
         CallController.stop()
         web?.let { it.stopLoading(); it.destroy() }
         web = null
@@ -294,6 +325,8 @@ class CarHomePresentation(
         currentPage = p
         for (v in pages) v.visibility = if (v === p) View.VISIBLE else View.GONE
         if (p === radioPage) selectCategory(radioCat)
+        if (p === quranPage) refreshQuran()
+        if (p === agendaPage) refreshAgenda()
         if (p === ytPage) { ensureWeb().onResume() } else { web?.onPause(); ytKeyboard.visibility = View.GONE }
         if (p === phonePage) { refreshCall(); ensureContacts() } else { phKeyboard.visibility = View.GONE }
         updateRail()
@@ -335,6 +368,7 @@ class CarHomePresentation(
         prayerCard.background = gradient(accent, accent2, 8)
         playBtn.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(accent, accent2)).apply { shape = GradientDrawable.OVAL }
         for (t in primaryViews) t.setTextColor(fontColor)
+        for (t in allTextViews) t.typeface = Typeface.create(fontFamily, if (t.typeface?.isBold == true) Typeface.BOLD else Typeface.NORMAL)
         styleChips()
         swatchAccent.background = oval(accent)
         swatchBg.background = oval(bgColor)
@@ -519,8 +553,9 @@ class CarHomePresentation(
         }
         item({ CarIcons.icon(CarIcons.CAR, it) }, null) { onOpenAa() }
         item({ CarIcons.icon(CarIcons.PLAY, it) }, ytPage) { showPage(ytPage) }
-        item({ CarIcons.icon(CarIcons.TV, it) }, null) { launchByLabel("yacine", "Yacine TV") }
+        item({ CarIcons.mosque(it) }, quranPage) { showPage(quranPage) }
         item({ CarIcons.icon(CarIcons.RADIO, it) }, radioPage) { showPage(radioPage) }
+        item({ CarIcons.icon(CarIcons.MAP, it) }, agendaPage) { showPage(agendaPage) }
         item({ CarIcons.icon(CarIcons.PHONE, it) }, phonePage) { showPage(phonePage) }
         item({ CarIcons.mosque(it) }, prayerPage) { showPage(prayerPage) }
         rail.addView(View(context).apply { setBackgroundColor(0x33FFFFFF) },
@@ -698,7 +733,45 @@ class CarHomePresentation(
             useGradient = on; saveAppearance(); applyTheme()
         }, LinearLayout.LayoutParams(dp(68), dp(36)))
         body.addView(grad, LinearLayout.LayoutParams(MATCH, dp(70)).apply { topMargin = dp(8) })
-        page.addView(body, LinearLayout.LayoutParams(MATCH, 0, 1f))
+
+        val fontPanel = panelShell("POLICE D'ÉCRITURE")
+        fontPanel.addView(tv("Choisissez la typographie de l'écran tablette", 13f, MUTED))
+        val fontChoices = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("Sans" to "sans-serif", "Serif" to "serif", "Léger" to "sans-serif-light", "Mono" to "monospace").forEach { (label, family) ->
+            fontChoices.addView(keyText(label, fontFamily == family) {
+                fontFamily = family
+                prefs.edit().putString("font_family", family).apply()
+                applyTheme()
+            }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(6) })
+        }
+        fontPanel.addView(fontChoices, LinearLayout.LayoutParams(MATCH, dp(50)).apply { topMargin = dp(8) })
+        body.addView(fontPanel, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+
+        val widgetPanel = panelShell("GESTIONNAIRE DE WIDGETS")
+        widgetPanel.addView(tv("Taille des cartes du tableau de bord", 13f, MUTED))
+        val sizes = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("Petit" to 0.88f, "Normal" to 1f, "Grand" to 1.12f).forEach { (label, scale) ->
+            sizes.addView(keyText(label, kotlin.math.abs(widgetScale - scale) < 0.02f) {
+                widgetScale = scale
+                prefs.edit().putFloat("widget_scale", scale).apply()
+                applyTheme()
+            }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(6) })
+        }
+        widgetPanel.addView(sizes, LinearLayout.LayoutParams(MATCH, dp(50)).apply { topMargin = dp(6) })
+        widgetPanel.addView(tv("Transparence des cartes", 13f, MUTED).apply { setPadding(0, dp(10), 0, 0) })
+        val alphas = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("Opaque" to 1f, "Moyenne" to 0.72f, "Transparente" to 0.42f).forEach { (label, alpha) ->
+            alphas.addView(keyText(label, kotlin.math.abs(widgetAlpha - alpha) < 0.03f) {
+                widgetAlpha = alpha
+                prefs.edit().putFloat("widget_alpha", alpha).apply()
+                applyTheme()
+            }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(6) })
+        }
+        widgetPanel.addView(alphas, LinearLayout.LayoutParams(MATCH, dp(50)).apply { topMargin = dp(6) })
+        body.addView(widgetPanel, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+
+        val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(body) }
+        page.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
         return page
     }
 
@@ -861,7 +934,13 @@ class CarHomePresentation(
         val body = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
 
         // contacts
-        val left = panelShell("CONTACTS")
+        val left = panelShell("CONTACTS ET HISTORIQUE")
+        val tabs = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(4)) }
+        val contactsTab = keyText("Contacts", true) { phoneMode = "contacts"; renderContacts() }
+        val callsTab = keyText("Appels récents") { phoneMode = "calls"; ensureCallHistory() }
+        tabs.addView(contactsTab, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(6) })
+        tabs.addView(callsTab, LinearLayout.LayoutParams(0, dp(44), 1f))
+        left.addView(tabs, LinearLayout.LayoutParams(MATCH, dp(52)))
         phSearchTv = tv("", 20f, Color.WHITE).apply {
             background = glass(10)
             setPadding(dp(14), 0, dp(14), 0)
@@ -1047,6 +1126,8 @@ class CarHomePresentation(
     }
 
     private fun renderContacts() {
+        if (phoneMode == "calls") { renderCallHistory(); return }
+        phSearchTv.visibility = View.VISIBLE
         phSearchTv.text = if (phSearch.isEmpty()) "Rechercher un contact…" else phSearch
         phSearchTv.setTextColor(if (phSearch.isEmpty()) MUTED else Color.WHITE)
         phList.removeAllViews()
@@ -1097,8 +1178,211 @@ class CarHomePresentation(
         }
     }
 
+    private fun ensureCallHistory() {
+        phList.removeAllViews()
+        if (checkSelfPermissionCompat(Manifest.permission.READ_CALL_LOG).not()) {
+            phList.addView(tv("Autorisez l'accès à l'historique des appels pour afficher les appels récents.", 17f, MUTED, gravity = Gravity.CENTER)
+                .apply { setPadding(dp(16), dp(24), dp(16), dp(18)) }, LinearLayout.LayoutParams(MATCH, WRAP))
+            phList.addView(callAction(CarIcons.PHONE, "Autoriser l'historique", accentColor, accent2) {
+                CarDataPermissionActivity.request(context, arrayOf(Manifest.permission.READ_CALL_LOG), "Historique des appels")
+            }, LinearLayout.LayoutParams(dp(260), dp(60)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+            return
+        }
+        if (callHistoryLoaded) { renderCallHistory(); return }
+        phList.addView(tv("Chargement des appels récents…", 16f, MUTED, gravity = Gravity.CENTER)
+            .apply { setPadding(dp(12), dp(24), dp(12), dp(24)) }, LinearLayout.LayoutParams(MATCH, WRAP))
+        val app = context.applicationContext
+        Thread {
+            val loaded = CallHistory.load(app)
+            ui.post { callHistory = loaded; callHistoryLoaded = true; renderCallHistory() }
+        }.start()
+    }
+
+    private fun renderCallHistory() {
+        phSearchTv.visibility = View.GONE
+        phList.removeAllViews()
+        if (!checkSelfPermissionCompat(Manifest.permission.READ_CALL_LOG)) {
+            ensureCallHistory()
+            return
+        }
+        if (!callHistoryLoaded) {
+            phList.addView(tv("Chargement des appels récents…", 16f, MUTED, gravity = Gravity.CENTER)
+                .apply { setPadding(dp(12), dp(24), dp(12), dp(24)) }, LinearLayout.LayoutParams(MATCH, WRAP))
+            return
+        }
+        if (callHistory.isEmpty()) {
+            phList.addView(tv("Aucun appel récent.", 17f, MUTED, gravity = Gravity.CENTER)
+                .apply { setPadding(dp(12), dp(24), dp(12), dp(24)) }, LinearLayout.LayoutParams(MATCH, WRAP))
+            return
+        }
+        for (entry in callHistory) {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = panelBg()
+                setPadding(dp(12), dp(6), dp(8), dp(6))
+            }
+            val detail = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            detail.addView(tv(entry.name.ifBlank { entry.number }, 17f, TEXT, bold = true))
+            detail.addView(tv("${entry.typeLabel} · ${SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(entry.date))}", 13f, MUTED))
+            row.addView(detail, LinearLayout.LayoutParams(0, WRAP, 1f))
+            row.addView(roundButton(CarIcons.PHONE, 48) {
+                phDial = entry.number; phDialName = entry.name; updateDial(); startCall()
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            phList.addView(row, LinearLayout.LayoutParams(MATCH, dp(68)).apply { bottomMargin = dp(6) })
+        }
+    }
+
+    private fun checkSelfPermissionCompat(permission: String): Boolean =
+        context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
     // ------------------------------------------------------------------ YouTube
 
+    private fun buildQuran(): View {
+        val page = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12)) }
+        page.addView(tv("القرآن الكريم  ·  CORAN", 22f, TEXT, bold = true).apply { gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(MATCH, dp(48)))
+        quranReciters = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val reciterScroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(quranReciters) }
+        page.addView(reciterScroll, LinearLayout.LayoutParams(MATCH, dp(58)))
+        quranNow = tv("Choisissez une sourate", 24f, TEXT, bold = true, gravity = Gravity.CENTER)
+        quranStatus = tv("Streaming audio · connexion Internet requise", 15f, MUTED, gravity = Gravity.CENTER)
+        page.addView(quranNow, LinearLayout.LayoutParams(MATCH, dp(42)))
+        page.addView(quranStatus, LinearLayout.LayoutParams(MATCH, dp(30)))
+        val controls = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        controls.addView(roundButton(CarIcons.PREV, 58) { QuranPlayer.previous(context); refreshQuranState() },
+            LinearLayout.LayoutParams(dp(58), dp(58)).apply { marginEnd = dp(16) })
+        val play = roundButton(CarIcons.PLAY, 70) { QuranPlayer.togglePause(); refreshQuranState() }
+        quranPlayIcon = (play as FrameLayout).getChildAt(0) as ImageView
+        controls.addView(play, LinearLayout.LayoutParams(dp(70), dp(70)))
+        controls.addView(roundButton(CarIcons.NEXT, 58) { QuranPlayer.next(context); refreshQuranState() },
+            LinearLayout.LayoutParams(dp(58), dp(58)).apply { marginStart = dp(16) })
+        controls.addView(roundButton(CarIcons.STOP, 48) { QuranPlayer.stop(); refreshQuranState() },
+            LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(18) })
+        page.addView(controls, LinearLayout.LayoutParams(MATCH, dp(82)).apply { bottomMargin = dp(8) })
+        val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
+        quranList = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(quranList, ViewGroup.LayoutParams(MATCH, WRAP))
+        page.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        renderQuranReciters()
+        renderQuranSurahs()
+        return page
+    }
+
+    private fun renderQuranReciters() {
+        quranReciters.removeAllViews()
+        for (reciter in QuranPlayer.reciters) {
+            val selected = reciter.id == selectedReciter
+            quranReciters.addView(keyText(reciter.name, selected) {
+                selectedReciter = reciter.id
+                prefs.edit().putString("quran_reciter", selectedReciter).apply()
+                renderQuranReciters()
+            }, LinearLayout.LayoutParams(WRAP, dp(44)).apply { marginEnd = dp(8) })
+        }
+    }
+
+    private fun renderQuranSurahs() {
+        quranList.removeAllViews()
+        for (surah in QuranPlayer.surahs) {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = if (QuranPlayer.current?.number == surah.number) gradient(withAlpha(accent, 0x88), withAlpha(accent2, 0x88), 8) else panelBg()
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                pressable()
+                setOnClickListener { QuranPlayer.play(context, surah, selectedReciter); refreshQuranState(); renderQuranSurahs() }
+            }
+            row.addView(tv("%03d".format(surah.number), 17f, MUTED, bold = true), LinearLayout.LayoutParams(dp(54), WRAP))
+            val title = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            title.addView(tv(surah.arabic, 24f, TEXT, bold = true))
+            title.addView(tv(surah.transliteration, 14f, MUTED))
+            row.addView(title, LinearLayout.LayoutParams(0, WRAP, 1f))
+            row.addView(tv("${surah.ayahs} versets", 13f, MUTED))
+            quranList.addView(row, LinearLayout.LayoutParams(MATCH, dp(70)).apply { bottomMargin = dp(6) })
+        }
+    }
+
+    private fun refreshQuran() {
+        renderQuranReciters()
+        renderQuranSurahs()
+        refreshQuranState()
+    }
+
+    private fun refreshQuranState() {
+        if (!::quranNow.isInitialized) return
+        val current = QuranPlayer.current
+        quranNow.text = current?.let { "${it.number}. ${it.transliteration} · ${it.arabic}" } ?: "Choisissez une sourate"
+        quranStatus.text = if (current == null) "Streaming audio · connexion Internet requise" else "${QuranPlayer.reciterName(selectedReciter)} · ${QuranPlayer.status}"
+        quranPlayIcon.setImageDrawable(CarIcons.icon(if (QuranPlayer.playing) CarIcons.PAUSE else CarIcons.PLAY, Color.WHITE))
+    }
+
+    private fun buildAgenda(): View {
+        val page = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12)) }
+        val header = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        header.addView(tv("AGENDA", 21f, TEXT, bold = true))
+        header.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+        header.addView(callAction(CarIcons.CHEVRON_RIGHT, "Nouvel événement", accentColor, accent2) {
+            val now = System.currentTimeMillis()
+            val intent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI)
+                .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, now + TimeUnit.HOURS.toMillis(1))
+                .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, now + TimeUnit.HOURS.toMillis(2))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(intent) }.onFailure { agendaStatus.text = "Aucune application calendrier disponible" }
+        }, LinearLayout.LayoutParams(WRAP, dp(54)))
+        page.addView(header, LinearLayout.LayoutParams(MATCH, dp(60)))
+        agendaStatus = tv("Événements à venir", 15f, MUTED)
+        page.addView(agendaStatus, LinearLayout.LayoutParams(MATCH, dp(32)))
+        val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
+        agendaList = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(agendaList, ViewGroup.LayoutParams(MATCH, WRAP))
+        page.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        return page
+    }
+
+    private fun refreshAgenda() {
+        agendaList.removeAllViews()
+        if (!checkSelfPermissionCompat(Manifest.permission.READ_CALENDAR)) {
+            agendaStatus.text = "Autorisation calendrier requise"
+            agendaList.addView(callAction(CarIcons.MAP, "Autoriser l'accès à l'agenda", accentColor, accent2) {
+                CarDataPermissionActivity.request(context, arrayOf(Manifest.permission.READ_CALENDAR), "Agenda")
+            }, LinearLayout.LayoutParams(dp(300), dp(64)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+            return
+        }
+        agendaStatus.text = "Chargement des événements…"
+        val app = context.applicationContext
+        Thread {
+            val events = ArrayList<AgendaEvent>()
+            val now = System.currentTimeMillis()
+            val end = now + TimeUnit.DAYS.toMillis(45)
+            runCatching {
+                val projection = arrayOf(CalendarContract.Events._ID, CalendarContract.Events.TITLE,
+                    CalendarContract.Events.DTSTART, CalendarContract.Events.EVENT_LOCATION)
+                app.contentResolver.query(CalendarContract.Events.CONTENT_URI, projection,
+                    "${CalendarContract.Events.DTSTART} >= ? AND ${CalendarContract.Events.DTSTART} <= ? AND ${CalendarContract.Events.DELETED}=0",
+                    arrayOf(now.toString(), end.toString()), "${CalendarContract.Events.DTSTART} ASC")?.use { cursor ->
+                    val title = cursor.getColumnIndexOrThrow(CalendarContract.Events.TITLE)
+                    val start = cursor.getColumnIndexOrThrow(CalendarContract.Events.DTSTART)
+                    val location = cursor.getColumnIndexOrThrow(CalendarContract.Events.EVENT_LOCATION)
+                    while (cursor.moveToNext()) events.add(AgendaEvent(cursor.getString(title).orEmpty(), cursor.getLong(start), cursor.getString(location).orEmpty()))
+                }
+            }
+            ui.post {
+                agendaList.removeAllViews()
+                agendaStatus.text = "${events.size} événement(s) · 45 prochains jours"
+                if (events.isEmpty()) agendaList.addView(tv("Aucun événement à venir.", 17f, MUTED, gravity = Gravity.CENTER)
+                    .apply { setPadding(dp(12), dp(30), dp(12), dp(30)) }, LinearLayout.LayoutParams(MATCH, WRAP))
+                for (event in events) {
+                    val row = panelShell(event.title.ifBlank { "Sans titre" })
+                    row.addView(tv(SimpleDateFormat("EEE dd MMM · HH:mm", Locale.getDefault()).format(Date(event.start)), 16f, TEXT, bold = true),
+                        LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+                    if (event.location.isNotBlank()) row.addView(tv(event.location, 13f, MUTED))
+                    agendaList.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
+                }
+            }
+        }.start()
+    }
+
+    // ------------------------------------------------------------------ YouTube
     private fun buildYoutube(): View {
         val page = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -1326,12 +1610,14 @@ class CarHomePresentation(
     private fun panelShell(title: String, titleColor: Int = MUTED): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         background = panelBg()
-        setPadding(dp(16), dp(12), dp(16), dp(12))
+        setPadding(dp((16 * widgetScale).toInt()), dp((12 * widgetScale).toInt()), dp((16 * widgetScale).toInt()), dp((12 * widgetScale).toInt()))
+        scaleX = widgetScale
+        scaleY = widgetScale
         addView(tv(title, 13f, titleColor, bold = true).apply { letterSpacing = 0.2f })
     }
 
     private fun panelBg(): GradientDrawable = GradientDrawable().apply {
-        setColor(0x99000000.toInt())
+        setColor(withAlpha(0xFF000000.toInt(), (0x99 * widgetAlpha).toInt().coerceIn(20, 255)))
         cornerRadius = dp(8).toFloat()
         setStroke(dp(1), 0x40FFFFFF)
     }
@@ -1397,8 +1683,9 @@ class CarHomePresentation(
             textSize = size * FONT_SCALE
             setTextColor(color)
             this.gravity = gravity
-            if (bold) typeface = Typeface.DEFAULT_BOLD
+            typeface = Typeface.create(fontFamily, if (bold) Typeface.BOLD else Typeface.NORMAL)
             includeFontPadding = false
+            allTextViews.add(this)
             if (color == TEXT) primaryViews.add(this)
         }
 
