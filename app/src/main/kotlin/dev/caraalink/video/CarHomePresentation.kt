@@ -7,7 +7,6 @@ import android.content.Intent
 import android.Manifest
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
-import android.provider.Settings
 import android.database.Cursor
 import android.graphics.Canvas
 import android.graphics.Color
@@ -66,6 +65,20 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 private data class AgendaEvent(val title: String, val start: Long, val location: String)
+
+private class AnalogClockView(context: Context, private val accent: Int) : View(context) {
+    private val p=Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(canvas:Canvas){
+        val s=minOf(width,height).toFloat();val x=width/2f;val y=height/2f;val radius=s*.46f
+        p.style=Paint.Style.FILL;p.color=0xAA101D2C.toInt();canvas.drawCircle(x,y,radius,p)
+        p.style=Paint.Style.STROKE;p.strokeWidth=s*.025f;p.color=0x887F9AB5.toInt();canvas.drawCircle(x,y,radius,p)
+        for(i in 0 until 12){val a=Math.toRadians(i*30.0);val o=radius*.86f;val inn=radius*(if(i%3==0).70f else .78f);p.color=if(i%3==0)Color.WHITE else 0x99D5E2EF.toInt();p.strokeWidth=if(i%3==0)s*.025f else s*.012f;canvas.drawLine(x+kotlin.math.sin(a).toFloat()*inn,y-kotlin.math.cos(a).toFloat()*inn,x+kotlin.math.sin(a).toFloat()*o,y-kotlin.math.cos(a).toFloat()*o,p)}
+        val now=Calendar.getInstance();val m=now.get(Calendar.MINUTE)+now.get(Calendar.SECOND)/60f
+        fun hand(v:Float,max:Float,len:Float,sw:Float,color:Int){val a=Math.toRadians(v/max*360.0);p.color=color;p.strokeWidth=sw;p.strokeCap=Paint.Cap.ROUND;canvas.drawLine(x,y,x+kotlin.math.sin(a).toFloat()*radius*len,y-kotlin.math.cos(a).toFloat()*radius*len,p)}
+        hand(now.get(Calendar.HOUR)%12+m/60f,12f,.48f,s*.045f,Color.WHITE);hand(m,60f,.68f,s*.027f,accent);hand(now.get(Calendar.SECOND).toFloat(),60f,.76f,s*.01f,0xFFE8C27A.toInt())
+        p.style=Paint.Style.FILL;p.color=Color.WHITE;canvas.drawCircle(x,y,s*.035f,p);postInvalidateDelayed(1000)
+    }
+}
 
 /** A rainbow bar: slide a finger to pick a hue (saturation and brightness are fixed per bar). */
 private class HueBar(
@@ -556,7 +569,7 @@ class CarHomePresentation(
     private fun buildRail(): View {
         val rail = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xF2000000.toInt())
+            setBackgroundColor(0xB8000000.toInt())
             setPadding(0, dp(6), 0, dp(6))
         }
         fun item(icon: (Int) -> Drawable, page: View?, onClick: () -> Unit) {
@@ -564,7 +577,7 @@ class CarHomePresentation(
             val box = FrameLayout(context).apply {
                 pressable()
                 setOnClickListener { onClick() }
-                addView(img, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER))
+                addView(img, FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER))
             }
             railItems.add(RailItem(box, img, icon, page))
             rail.addView(box, LinearLayout.LayoutParams(MATCH, dp(60)))
@@ -575,23 +588,12 @@ class CarHomePresentation(
         item({ CarIcons.icon(CarIcons.RADIO, it) }, radioPage) { showPage(radioPage) }
         item({ CarIcons.icon(CarIcons.CALENDAR, it) }, agendaPage) { showPage(agendaPage) }
         item({ CarIcons.icon(CarIcons.PHONE, it) }, phonePage) { showPage(phonePage) }
-        item({ CarIcons.icon(CarIcons.TV, it) }, null) { openCastSettings() }
         // Prayer times are integrated at the top of the Quran page; keep one combined shortcut.
         rail.addView(View(context).apply { setBackgroundColor(0x33FFFFFF) },
             LinearLayout.LayoutParams(MATCH, dp(1)).apply { topMargin = dp(8); bottomMargin = dp(8) })
         rail.addView(View(context), LinearLayout.LayoutParams(MATCH, 0, 1f))
-        item({ CarIcons.icon(CarIcons.PALETTE, it) }, appearancePage) { showPage(appearancePage) }
         item({ CarIcons.icon(CarIcons.HOME, it) }, homePage) { showPage(homePage) }
         return rail
-    }
-
-    private fun openCastSettings() {
-        val castIntent = Intent(Settings.ACTION_CAST_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { context.startActivity(castIntent) }.onFailure {
-            val fallback = Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { context.startActivity(fallback) }
-                .onFailure { hint("Réglages de diffusion indisponibles sur ce téléphone") }
-        }
     }
 
     private fun updateRail() {
@@ -617,6 +619,10 @@ class CarHomePresentation(
         }
         header.addView(tv("MA VOITURE", 19f, TEXT, bold = true).apply { letterSpacing = 0.18f })
         header.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+        header.addView(ImageView(context).apply {
+            setImageDrawable(CarIcons.icon(CarIcons.SETTINGS, 0xDDE8F1F2.toInt())); setPadding(dp(7), dp(7), dp(7), dp(7)); pressable()
+            setOnClickListener { showPage(appearancePage) }
+        }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(10) })
         header.addView(View(context).apply {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF22C55E.toInt()) }
         }, LinearLayout.LayoutParams(dp(9), dp(9)).apply { marginEnd = dp(8) })
@@ -632,10 +638,11 @@ class CarHomePresentation(
 
         // time
         val time = panelShell("HEURE").apply { gravity = Gravity.CENTER_VERTICAL }
-        clockTv = tv("--:--", 84f, TEXT).apply { typeface = Typeface.create("sans-serif-light", Typeface.NORMAL) }
+        clockTv = tv("", 1f, TEXT)
+        time.addView(AnalogClockView(context, accentColor), LinearLayout.LayoutParams(dp(116), dp(116)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(4); bottomMargin = dp(4) })
         dateTv = tv("", 19f, TEXT, bold = true)
         hijriTv = tv("", 15f, GOLD)
-        time.addView(clockTv, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(4) })
+        time.addView(clockTv, LinearLayout.LayoutParams(0, 0))
         time.addView(dateTv)
         time.addView(hijriTv, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(2) })
         top.addView(time, LinearLayout.LayoutParams(0, MATCH, 1.25f))
@@ -1755,7 +1762,7 @@ class CarHomePresentation(
     }
 
     private fun panelBg(): GradientDrawable = GradientDrawable().apply {
-        setColor(0xCC000000.toInt())
+        setColor(0x99000000.toInt())
         cornerRadius = dp(8).toFloat()
         setStroke(dp(1), 0x40FFFFFF)
     }
@@ -1769,7 +1776,7 @@ class CarHomePresentation(
         pressable()
         setOnClickListener { onClick() }
         addView(ImageView(context).apply { setImageDrawable(CarIcons.icon(svg, Color.WHITE)) },
-            FrameLayout.LayoutParams(dp(sizeDp * 5 / 9), dp(sizeDp * 5 / 9), Gravity.CENTER))
+            FrameLayout.LayoutParams(dp(sizeDp * 4 / 9), dp(sizeDp * 4 / 9), Gravity.CENTER))
     }
 
     private fun badge(icon: Drawable, c1: Int, c2: Int, sizeDp: Int): View = FrameLayout(context).apply {
@@ -1807,7 +1814,7 @@ class CarHomePresentation(
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
     private fun glass(radiusDp: Int): GradientDrawable = GradientDrawable().apply {
-        setColor(0x88000000.toInt())
+        setColor(0x66000000.toInt())
         cornerRadius = dp(radiusDp).toFloat()
         setStroke(dp(1), 0x40FFFFFF)
     }
