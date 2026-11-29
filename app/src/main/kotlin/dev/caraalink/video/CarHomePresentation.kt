@@ -158,9 +158,7 @@ class CarHomePresentation(
     private val accent2 get() = shiftHue(accentColor, 28f)
     private val primaryViews = ArrayList<TextView>()
     private val allTextViews = ArrayList<TextView>()
-    private var fontFamily = prefs.getString("font_family", "sans-serif") ?: "sans-serif"
-    private var widgetScale = prefs.getFloat("widget_scale", 1f).coerceIn(0.85f, 1.15f)
-    private var widgetAlpha = prefs.getFloat("widget_alpha", 0.72f).coerceIn(0.25f, 1f)
+    private var fontFamily = prefs.getString("font_family", "sans-serif-medium") ?: "sans-serif-medium"
 
     private lateinit var content: FrameLayout
     private lateinit var homePage: View
@@ -260,6 +258,12 @@ class CarHomePresentation(
     // Agenda page
     private lateinit var agendaList: LinearLayout
     private lateinit var agendaStatus: TextView
+    private lateinit var agendaMonthLabel: TextView
+    private lateinit var agendaCalendarGrid: LinearLayout
+    private var agendaMonth = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }
+    private var agendaEvents: List<AgendaEvent> = emptyList()
+    private var agendaSelectedDay = System.currentTimeMillis()
+    private val quranPrayerCells = HashMap<Prayer, TextView>()
 
     // appearance page
     private lateinit var swatchAccent: View
@@ -442,6 +446,7 @@ class CarHomePresentation(
                 cell.second.text = PrayerCalc.format(times.getValue(p))
                 cell.first.background = if (p == next.prayer) gradient(accent, accent2, 8) else panelBg()
             }
+            for ((p, cell) in quranPrayerCells) cell.text = PrayerCalc.format(times.getValue(p))
         } else {
             pName.text = "—"
             pTime.text = ""
@@ -566,7 +571,7 @@ class CarHomePresentation(
         item({ CarIcons.icon(CarIcons.RADIO, it) }, radioPage) { showPage(radioPage) }
         item({ CarIcons.icon(CarIcons.MAP, it) }, agendaPage) { showPage(agendaPage) }
         item({ CarIcons.icon(CarIcons.PHONE, it) }, phonePage) { showPage(phonePage) }
-        item({ CarIcons.mosque(it) }, prayerPage) { showPage(prayerPage) }
+        // Prayer times are integrated at the top of the Quran page; keep one combined shortcut.
         rail.addView(View(context).apply { setBackgroundColor(0x33FFFFFF) },
             LinearLayout.LayoutParams(MATCH, dp(1)).apply { topMargin = dp(8); bottomMargin = dp(8) })
         rail.addView(View(context), LinearLayout.LayoutParams(MATCH, 0, 1f))
@@ -746,7 +751,7 @@ class CarHomePresentation(
         val fontPanel = panelShell("POLICE D'ÉCRITURE")
         fontPanel.addView(tv("Choisissez la typographie de l'écran tablette", 13f, MUTED))
         val fontChoices = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("Sans" to "sans-serif", "Serif" to "serif", "Léger" to "sans-serif-light", "Mono" to "monospace").forEach { (label, family) ->
+        listOf("Moderne" to "sans-serif-medium", "Arrondi" to "sans-serif-rounded", "Élégant" to "serif", "Fin" to "sans-serif-light").forEach { (label, family) ->
             fontChoices.addView(keyText(label, fontFamily == family) {
                 fontFamily = family
                 prefs.edit().putString("font_family", family).apply()
@@ -756,28 +761,6 @@ class CarHomePresentation(
         fontPanel.addView(fontChoices, LinearLayout.LayoutParams(MATCH, dp(50)).apply { topMargin = dp(8) })
         body.addView(fontPanel, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
 
-        val widgetPanel = panelShell("GESTIONNAIRE DE WIDGETS")
-        widgetPanel.addView(tv("Taille des cartes du tableau de bord", 13f, MUTED))
-        val sizes = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("Petit" to 0.88f, "Normal" to 1f, "Grand" to 1.12f).forEach { (label, scale) ->
-            sizes.addView(keyText(label, kotlin.math.abs(widgetScale - scale) < 0.02f) {
-                widgetScale = scale
-                prefs.edit().putFloat("widget_scale", scale).apply()
-                applyTheme()
-            }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(6) })
-        }
-        widgetPanel.addView(sizes, LinearLayout.LayoutParams(MATCH, dp(50)).apply { topMargin = dp(6) })
-        widgetPanel.addView(tv("Transparence des cartes", 13f, MUTED).apply { setPadding(0, dp(10), 0, 0) })
-        val alphas = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("Opaque" to 1f, "Moyenne" to 0.72f, "Transparente" to 0.42f).forEach { (label, alpha) ->
-            alphas.addView(keyText(label, kotlin.math.abs(widgetAlpha - alpha) < 0.03f) {
-                widgetAlpha = alpha
-                prefs.edit().putFloat("widget_alpha", alpha).apply()
-                applyTheme()
-            }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(6) })
-        }
-        widgetPanel.addView(alphas, LinearLayout.LayoutParams(MATCH, dp(50)).apply { topMargin = dp(6) })
-        body.addView(widgetPanel, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
 
         val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(body) }
         page.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
@@ -1248,31 +1231,65 @@ class CarHomePresentation(
     // ------------------------------------------------------------------ YouTube
 
     private fun buildQuran(): View {
-        val page = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12)) }
-        page.addView(tv("القرآن الكريم  ·  CORAN", 22f, TEXT, bold = true).apply { gravity = Gravity.CENTER },
-            LinearLayout.LayoutParams(MATCH, dp(48)))
-        quranReciters = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val reciterScroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(quranReciters) }
-        page.addView(reciterScroll, LinearLayout.LayoutParams(MATCH, dp(58)))
-        quranNow = tv("Choisissez une sourate", 24f, TEXT, bold = true, gravity = Gravity.CENTER)
-        quranStatus = tv("Streaming audio · connexion Internet requise", 15f, MUTED, gravity = Gravity.CENTER)
-        page.addView(quranNow, LinearLayout.LayoutParams(MATCH, dp(42)))
-        page.addView(quranStatus, LinearLayout.LayoutParams(MATCH, dp(30)))
+        val page = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+        }
+        page.addView(tv("PRIÈRES  ·  القرآن الكريم", 22f, TEXT, bold = true).apply { gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(MATCH, dp(42)))
+
+        // Prayer times remain visible above the Quran reader.
+        val prayerPanel = panelShell("HORAIRES DE PRIÈRE")
+        val prayerRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        quranPrayerCells.clear()
+        for (prayer in Prayer.values()) {
+            val cell = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(3), dp(8), dp(3), dp(8))
+            }
+            cell.addView(tv(prayer.ar, 18f, GOLD, bold = true, gravity = Gravity.CENTER))
+            val time = tv("--:--", 18f, TEXT, bold = true, gravity = Gravity.CENTER)
+            quranPrayerCells[prayer] = time
+            cell.addView(time)
+            prayerRow.addView(cell, LinearLayout.LayoutParams(0, MATCH, 1f))
+        }
+        prayerPanel.addView(prayerRow, LinearLayout.LayoutParams(MATCH, dp(58)))
+        page.addView(prayerPanel, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
+
+        // Lower area: reciters on the left, Quran player and surah catalogue on the right.
+        val lower = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        val reciterPanel = panelShell("RÉCITANTS")
+        quranReciters = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val reciterScroll = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            addView(quranReciters, ViewGroup.LayoutParams(MATCH, WRAP))
+        }
+        reciterPanel.addView(reciterScroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        lower.addView(reciterPanel, LinearLayout.LayoutParams(0, MATCH, 0.34f))
+
+        val readerPanel = panelShell("LECTEUR DU CORAN").apply { setPadding(dp(14), dp(10), dp(14), dp(10)) }
+        quranNow = tv("Choisissez une sourate", 22f, TEXT, bold = true, gravity = Gravity.CENTER)
+        quranStatus = tv("Écoute en streaming · Internet requis", 14f, MUTED, gravity = Gravity.CENTER)
+        readerPanel.addView(quranNow, LinearLayout.LayoutParams(MATCH, dp(38)))
+        readerPanel.addView(quranStatus, LinearLayout.LayoutParams(MATCH, dp(28)))
         val controls = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        controls.addView(roundButton(CarIcons.PREV, 58) { QuranPlayer.previous(context); refreshQuranState() },
-            LinearLayout.LayoutParams(dp(58), dp(58)).apply { marginEnd = dp(16) })
-        val play = roundButton(CarIcons.PLAY, 70) { QuranPlayer.togglePause(); refreshQuranState() }
+        controls.addView(roundButton(CarIcons.PREV, 48) { QuranPlayer.previous(context); refreshQuranState() },
+            LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) })
+        val play = roundButton(CarIcons.PLAY, 60) { QuranPlayer.togglePause(); refreshQuranState() }
         quranPlayIcon = (play as FrameLayout).getChildAt(0) as ImageView
-        controls.addView(play, LinearLayout.LayoutParams(dp(70), dp(70)))
-        controls.addView(roundButton(CarIcons.NEXT, 58) { QuranPlayer.next(context); refreshQuranState() },
-            LinearLayout.LayoutParams(dp(58), dp(58)).apply { marginStart = dp(16) })
-        controls.addView(roundButton(CarIcons.STOP, 48) { QuranPlayer.stop(); refreshQuranState() },
-            LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(18) })
-        page.addView(controls, LinearLayout.LayoutParams(MATCH, dp(82)).apply { bottomMargin = dp(8) })
-        val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
+        controls.addView(play, LinearLayout.LayoutParams(dp(60), dp(60)))
+        controls.addView(roundButton(CarIcons.NEXT, 48) { QuranPlayer.next(context); refreshQuranState() },
+            LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(10) })
+        controls.addView(roundButton(CarIcons.STOP, 42) { QuranPlayer.stop(); refreshQuranState() },
+            LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginStart = dp(10) })
+        readerPanel.addView(controls, LinearLayout.LayoutParams(MATCH, dp(64)))
+        val surahScroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
         quranList = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(quranList, ViewGroup.LayoutParams(MATCH, WRAP))
-        page.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        surahScroll.addView(quranList, ViewGroup.LayoutParams(MATCH, WRAP))
+        readerPanel.addView(surahScroll, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(6) })
+        lower.addView(readerPanel, LinearLayout.LayoutParams(0, MATCH, 0.66f).apply { marginStart = dp(8) })
+        page.addView(lower, LinearLayout.LayoutParams(MATCH, 0, 1f))
         renderQuranReciters()
         renderQuranSurahs()
         return page
@@ -1282,11 +1299,13 @@ class CarHomePresentation(
         quranReciters.removeAllViews()
         for (reciter in QuranPlayer.reciters) {
             val selected = reciter.id == selectedReciter
-            quranReciters.addView(keyText(reciter.name, selected) {
+            val item = keyText(reciter.name, selected) {
                 selectedReciter = reciter.id
                 prefs.edit().putString("quran_reciter", selectedReciter).apply()
                 renderQuranReciters()
-            }, LinearLayout.LayoutParams(WRAP, dp(44)).apply { marginEnd = dp(8) })
+            }
+            item.setPadding(dp(8), dp(6), dp(8), dp(6))
+            quranReciters.addView(item, LinearLayout.LayoutParams(MATCH, dp(58)).apply { bottomMargin = dp(6) })
         }
     }
 
@@ -1296,18 +1315,18 @@ class CarHomePresentation(
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = if (QuranPlayer.current?.number == surah.number) gradient(withAlpha(accent, 0x88), withAlpha(accent2, 0x88), 8) else panelBg()
-                setPadding(dp(14), dp(8), dp(14), dp(8))
+                background = if (QuranPlayer.current?.number == surah.number) gradient(withAlpha(accent, 0x88), withAlpha(accent2, 0x88), 10) else panelBg()
+                setPadding(dp(12), dp(6), dp(12), dp(6))
                 pressable()
                 setOnClickListener { QuranPlayer.play(context, surah, selectedReciter); refreshQuranState(); renderQuranSurahs() }
             }
-            row.addView(tv("%03d".format(surah.number), 17f, MUTED, bold = true), LinearLayout.LayoutParams(dp(54), WRAP))
+            row.addView(tv("%03d".format(surah.number), 15f, MUTED, bold = true), LinearLayout.LayoutParams(dp(42), WRAP))
             val title = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-            title.addView(tv(surah.arabic, 24f, TEXT, bold = true))
-            title.addView(tv(surah.transliteration, 14f, MUTED))
+            title.addView(tv(surah.arabic, 22f, TEXT, bold = true))
+            title.addView(tv(surah.transliteration, 13f, MUTED))
             row.addView(title, LinearLayout.LayoutParams(0, WRAP, 1f))
-            row.addView(tv("${surah.ayahs} versets", 13f, MUTED))
-            quranList.addView(row, LinearLayout.LayoutParams(MATCH, dp(70)).apply { bottomMargin = dp(6) })
+            row.addView(tv("${surah.ayahs} versets", 12f, MUTED))
+            quranList.addView(row, LinearLayout.LayoutParams(MATCH, dp(62)).apply { bottomMargin = dp(5) })
         }
     }
 
@@ -1326,7 +1345,7 @@ class CarHomePresentation(
     }
 
     private fun buildAgenda(): View {
-        val page = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12)) }
+        val page = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(10)) }
         val header = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         header.addView(tv("AGENDA", 21f, TEXT, bold = true))
         header.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
@@ -1337,15 +1356,103 @@ class CarHomePresentation(
                 .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, now + TimeUnit.HOURS.toMillis(2))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { context.startActivity(intent) }.onFailure { agendaStatus.text = "Aucune application calendrier disponible" }
-        }, LinearLayout.LayoutParams(WRAP, dp(54)))
-        page.addView(header, LinearLayout.LayoutParams(MATCH, dp(60)))
-        agendaStatus = tv("Événements à venir", 15f, MUTED)
-        page.addView(agendaStatus, LinearLayout.LayoutParams(MATCH, dp(32)))
+        }, LinearLayout.LayoutParams(WRAP, dp(48)))
+        page.addView(header, LinearLayout.LayoutParams(MATCH, dp(54)))
+
+        val monthBar = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        monthBar.addView(roundButton(CarIcons.CHEVRON_LEFT, 42) {
+            agendaMonth.add(Calendar.MONTH, -1); agendaMonth.set(Calendar.DAY_OF_MONTH, 1); refreshAgenda()
+        }, LinearLayout.LayoutParams(dp(46), dp(46)))
+        agendaMonthLabel = tv("", 19f, TEXT, bold = true, gravity = Gravity.CENTER)
+        monthBar.addView(agendaMonthLabel, LinearLayout.LayoutParams(0, dp(46), 1f))
+        monthBar.addView(roundButton(CarIcons.CHEVRON_RIGHT, 42) {
+            agendaMonth.add(Calendar.MONTH, 1); agendaMonth.set(Calendar.DAY_OF_MONTH, 1); refreshAgenda()
+        }, LinearLayout.LayoutParams(dp(46), dp(46)))
+        page.addView(monthBar, LinearLayout.LayoutParams(MATCH, dp(48)).apply { topMargin = dp(4) })
+
+        val week = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim").forEach {
+            week.addView(tv(it, 13f, MUTED, bold = true, gravity = Gravity.CENTER), LinearLayout.LayoutParams(0, dp(30), 1f))
+        }
+        page.addView(week)
+        agendaCalendarGrid = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        page.addView(agendaCalendarGrid, LinearLayout.LayoutParams(MATCH, dp(204)))
+        agendaStatus = tv("Événements du mois", 14f, MUTED)
+        page.addView(agendaStatus, LinearLayout.LayoutParams(MATCH, dp(30)).apply { topMargin = dp(4) })
         val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
         agendaList = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(agendaList, ViewGroup.LayoutParams(MATCH, WRAP))
         page.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        renderAgendaMonth()
         return page
+    }
+
+    private fun sameCalendarDay(first: Long, second: Long): Boolean {
+        val a = Calendar.getInstance().apply { timeInMillis = first }
+        val b = Calendar.getInstance().apply { timeInMillis = second }
+        return a.get(Calendar.YEAR) == b.get(Calendar.YEAR) && a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
+    }
+
+    private fun renderAgendaMonth() {
+        if (!::agendaCalendarGrid.isInitialized) return
+        val month = agendaMonth.clone() as Calendar
+        month.set(Calendar.DAY_OF_MONTH, 1)
+        agendaMonthLabel.text = SimpleDateFormat("MMMM yyyy", Locale.FRENCH).format(month.time).replaceFirstChar { it.uppercase() }
+        agendaCalendarGrid.removeAllViews()
+        val offset = (month.get(Calendar.DAY_OF_WEEK) + 5) % 7
+        val days = month.getActualMaximum(Calendar.DAY_OF_MONTH)
+        val today = Calendar.getInstance()
+        var day = 1
+        for (weekIndex in 0 until 6) {
+            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            for (col in 0 until 7) {
+                val index = weekIndex * 7 + col
+                if (index < offset || day > days) {
+                    row.addView(View(context), LinearLayout.LayoutParams(0, dp(32), 1f))
+                } else {
+                    val date = (month.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, day) }
+                    val millis = date.timeInMillis
+                    val selected = sameCalendarDay(millis, agendaSelectedDay)
+                    val hasEvent = agendaEvents.any { sameCalendarDay(it.start, millis) }
+                    val isToday = date.get(Calendar.YEAR) == today.get(Calendar.YEAR) &&
+                        date.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR)
+                    val cell = tv(day.toString(), 16f, if (selected) Color.WHITE else TEXT, bold = selected || isToday, gravity = Gravity.CENTER).apply {
+                        background = when {
+                            selected -> gradient(accent, accent2, 10)
+                            hasEvent -> gradient(withAlpha(accent, 0x55), withAlpha(accent2, 0x55), 10)
+                            else -> glass(10)
+                        }
+                        setOnClickListener {
+                            agendaSelectedDay = millis
+                            renderAgendaMonth()
+                            renderAgendaEvents()
+                        }
+                    }
+                    row.addView(cell, LinearLayout.LayoutParams(0, dp(32), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
+                    day++
+                }
+            }
+            agendaCalendarGrid.addView(row, LinearLayout.LayoutParams(MATCH, dp(34)))
+        }
+    }
+
+    private fun renderAgendaEvents() {
+        if (!::agendaList.isInitialized) return
+        agendaList.removeAllViews()
+        val selected = agendaEvents.filter { sameCalendarDay(it.start, agendaSelectedDay) }.sortedBy { it.start }
+        val selectedDate = SimpleDateFormat("EEEE d MMMM", Locale.FRENCH).format(Date(agendaSelectedDay))
+        agendaStatus.text = "$selectedDate · ${selected.size} événement(s)"
+        if (selected.isEmpty()) {
+            agendaList.addView(tv("Aucun événement prévu ce jour.", 16f, MUTED, gravity = Gravity.CENTER)
+                .apply { setPadding(dp(12), dp(18), dp(12), dp(18)) }, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+        for (event in selected) {
+            val row = panelShell(event.title.ifBlank { "Sans titre" })
+            row.addView(tv(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(event.start)), 16f, TEXT, bold = true),
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+            if (event.location.isNotBlank()) row.addView(tv(event.location, 13f, MUTED))
+            agendaList.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(6) })
+        }
     }
 
     private fun refreshAgenda() {
@@ -1355,38 +1462,32 @@ class CarHomePresentation(
             agendaList.addView(callAction(CarIcons.MAP, "Autoriser l'accès à l'agenda", accentColor, accent2) {
                 CarDataPermissionActivity.request(context, arrayOf(Manifest.permission.READ_CALENDAR), "Agenda")
             }, LinearLayout.LayoutParams(dp(300), dp(64)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+            renderAgendaMonth()
             return
         }
-        agendaStatus.text = "Chargement des événements…"
+        agendaStatus.text = "Chargement du mois…"
+        renderAgendaMonth()
         val app = context.applicationContext
+        val start = (agendaMonth.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+        val end = (start.clone() as Calendar).apply { add(Calendar.MONTH, 1) }
         Thread {
             val events = ArrayList<AgendaEvent>()
-            val now = System.currentTimeMillis()
-            val end = now + TimeUnit.DAYS.toMillis(45)
             runCatching {
                 val projection = arrayOf(CalendarContract.Events._ID, CalendarContract.Events.TITLE,
                     CalendarContract.Events.DTSTART, CalendarContract.Events.EVENT_LOCATION)
                 app.contentResolver.query(CalendarContract.Events.CONTENT_URI, projection,
-                    "${CalendarContract.Events.DTSTART} >= ? AND ${CalendarContract.Events.DTSTART} <= ? AND ${CalendarContract.Events.DELETED}=0",
-                    arrayOf(now.toString(), end.toString()), "${CalendarContract.Events.DTSTART} ASC")?.use { cursor ->
+                    "${CalendarContract.Events.DTSTART} >= ? AND ${CalendarContract.Events.DTSTART} < ? AND ${CalendarContract.Events.DELETED}=0",
+                    arrayOf(start.timeInMillis.toString(), end.timeInMillis.toString()), "${CalendarContract.Events.DTSTART} ASC")?.use { cursor ->
                     val title = cursor.getColumnIndexOrThrow(CalendarContract.Events.TITLE)
-                    val start = cursor.getColumnIndexOrThrow(CalendarContract.Events.DTSTART)
+                    val eventStart = cursor.getColumnIndexOrThrow(CalendarContract.Events.DTSTART)
                     val location = cursor.getColumnIndexOrThrow(CalendarContract.Events.EVENT_LOCATION)
-                    while (cursor.moveToNext()) events.add(AgendaEvent(cursor.getString(title).orEmpty(), cursor.getLong(start), cursor.getString(location).orEmpty()))
+                    while (cursor.moveToNext()) events.add(AgendaEvent(cursor.getString(title).orEmpty(), cursor.getLong(eventStart), cursor.getString(location).orEmpty()))
                 }
             }
             ui.post {
-                agendaList.removeAllViews()
-                agendaStatus.text = "${events.size} événement(s) · 45 prochains jours"
-                if (events.isEmpty()) agendaList.addView(tv("Aucun événement à venir.", 17f, MUTED, gravity = Gravity.CENTER)
-                    .apply { setPadding(dp(12), dp(30), dp(12), dp(30)) }, LinearLayout.LayoutParams(MATCH, WRAP))
-                for (event in events) {
-                    val row = panelShell(event.title.ifBlank { "Sans titre" })
-                    row.addView(tv(SimpleDateFormat("EEE dd MMM · HH:mm", Locale.getDefault()).format(Date(event.start)), 16f, TEXT, bold = true),
-                        LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
-                    if (event.location.isNotBlank()) row.addView(tv(event.location, 13f, MUTED))
-                    agendaList.addView(row, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
-                }
+                agendaEvents = events
+                renderAgendaMonth()
+                renderAgendaEvents()
             }
         }.start()
     }
@@ -1584,7 +1685,7 @@ class CarHomePresentation(
 
     private fun keyText(label: String, accentFill: Boolean = false, onClick: () -> Unit): View =
         tv(label, 19f, Color.WHITE, bold = accentFill, gravity = Gravity.CENTER).apply {
-            background = if (accentFill) gradient(0xFFDC2626.toInt(), 0xFF991B1B.toInt(), 8) else glass(8)
+            background = if (accentFill) gradient(accent, accent2, 10) else glass(10)
             pressable()
             setOnClickListener { onClick() }
         }
@@ -1619,14 +1720,12 @@ class CarHomePresentation(
     private fun panelShell(title: String, titleColor: Int = MUTED): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         background = panelBg()
-        setPadding(dp((16 * widgetScale).toInt()), dp((12 * widgetScale).toInt()), dp((16 * widgetScale).toInt()), dp((12 * widgetScale).toInt()))
-        scaleX = widgetScale
-        scaleY = widgetScale
+        setPadding(dp(16), dp(12), dp(16), dp(12))
         addView(tv(title, 13f, titleColor, bold = true).apply { letterSpacing = 0.2f })
     }
 
     private fun panelBg(): GradientDrawable = GradientDrawable().apply {
-        setColor(withAlpha(0xFF000000.toInt(), (0x99 * widgetAlpha).toInt().coerceIn(20, 255)))
+        setColor(0xCC000000.toInt())
         cornerRadius = dp(8).toFloat()
         setStroke(dp(1), 0x40FFFFFF)
     }
