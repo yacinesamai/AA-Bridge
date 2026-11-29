@@ -7,6 +7,8 @@ import android.content.Intent
 import android.Manifest
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
+import android.provider.MediaStore
+import android.net.Uri
 import android.database.Cursor
 import android.graphics.Canvas
 import android.graphics.Color
@@ -38,7 +40,9 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
 import dev.caraalink.home.Adhkar
 import dev.caraalink.home.AppLauncher
 import dev.caraalink.home.CallController
@@ -183,6 +187,15 @@ class CarHomePresentation(
     private lateinit var phonePage: View
     private lateinit var quranPage: View
     private lateinit var agendaPage: View
+    private lateinit var musicPage: View
+    private data class LocalTrack(val title:String,val artist:String,val duration:Long,val uri:Uri)
+    private var localTracks:List<LocalTrack> = emptyList()
+    private lateinit var musicList:LinearLayout
+    private lateinit var musicStatus:TextView
+    private lateinit var musicNow:TextView
+    private lateinit var musicPlayIcon:ImageView
+    private var musicPlayer:ExoPlayer?=null
+    private var musicIndex=-1
     private val pages = ArrayList<View>()
     private var currentPage: View? = null
 
@@ -309,7 +322,8 @@ class CarHomePresentation(
         phonePage = buildPhone()
         quranPage = buildQuran()
         agendaPage = buildAgenda()
-        pages.addAll(listOf(homePage, prayerPage, radioPage, ytPage, appearancePage, phonePage, quranPage, agendaPage))
+        musicPage = buildMusic()
+        pages.addAll(listOf(homePage, prayerPage, radioPage, ytPage, appearancePage, phonePage, quranPage, agendaPage, musicPage))
         for (p in pages) content.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
         body.addView(buildRail(), LinearLayout.LayoutParams(dp(96), MATCH))
         body.addView(content, LinearLayout.LayoutParams(0, MATCH, 1f))
@@ -338,6 +352,7 @@ class CarHomePresentation(
     override fun onStop() {
         ui.removeCallbacksAndMessages(null)
         RadioPlayer.listener = null
+        musicPlayer?.release(); musicPlayer=null
         CallController.onChange = null
         QuranPlayer.listener = null
         CallController.stop()
@@ -356,6 +371,7 @@ class CarHomePresentation(
         if (p === radioPage) selectCategory(radioCat)
         if (p === quranPage) refreshQuran()
         if (p === agendaPage) refreshAgenda()
+        if (p === musicPage) loadLocalMusic()
         if (p === ytPage) { ensureWeb().onResume() } else { web?.onPause(); ytKeyboard.visibility = View.GONE }
         if (p === phonePage) { refreshCall(); ensureContacts() } else { phKeyboard.visibility = View.GONE }
         updateRail()
@@ -587,6 +603,7 @@ class CarHomePresentation(
         item({ CarIcons.mosque(it) }, quranPage) { showPage(quranPage) }
         item({ CarIcons.icon(CarIcons.RADIO, it) }, radioPage) { showPage(radioPage) }
         item({ CarIcons.icon(CarIcons.CALENDAR, it) }, agendaPage) { showPage(agendaPage) }
+        item({ CarIcons.icon(CarIcons.MUSIC, it) }, musicPage) { showPage(musicPage) }
         item({ CarIcons.icon(CarIcons.PHONE, it) }, phonePage) { showPage(phonePage) }
         // Prayer times are integrated at the top of the Quran page; keep one combined shortcut.
         rail.addView(View(context).apply { setBackgroundColor(0x33FFFFFF) },
@@ -1530,6 +1547,78 @@ class CarHomePresentation(
     }
 
     // ------------------------------------------------------------------ YouTube
+    private fun buildMusic(): View {
+        val page=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(14),dp(18),dp(14))}
+        val header=LinearLayout(context).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        header.addView(tv("MUSIQUE DU TÉLÉPHONE",20f,TEXT,bold=true))
+        header.addView(View(context),LinearLayout.LayoutParams(0,1,1f))
+        header.addView(roundButton(CarIcons.REFRESH,42){loadLocalMusic()},LinearLayout.LayoutParams(dp(42),dp(42)))
+        page.addView(header,LinearLayout.LayoutParams(MATCH,dp(48)))
+        musicNow=tv("Sélectionnez un morceau",18f,TEXT,bold=true);musicStatus=tv("Musique enregistrée sur le téléphone",13f,MUTED)
+        page.addView(musicNow);page.addView(musicStatus)
+        val controls=LinearLayout(context).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
+        controls.addView(roundButton(CarIcons.PREV,48){playLocalTrack(musicIndex-1)},LinearLayout.LayoutParams(dp(48),dp(48)).apply{marginEnd=dp(18)})
+        val play=FrameLayout(context).apply{pressable();setOnClickListener{toggleLocalMusic()}}
+        musicPlayIcon=ImageView(context).apply{setImageDrawable(CarIcons.icon(CarIcons.PLAY,Color.WHITE))}
+        play.addView(musicPlayIcon,FrameLayout.LayoutParams(dp(26),dp(26),Gravity.CENTER))
+        controls.addView(play,LinearLayout.LayoutParams(dp(56),dp(56)).apply{marginEnd=dp(18)})
+        controls.addView(roundButton(CarIcons.NEXT,48){playLocalTrack(musicIndex+1)},LinearLayout.LayoutParams(dp(48),dp(48)))
+        page.addView(controls,LinearLayout.LayoutParams(MATCH,dp(64)).apply{topMargin=dp(8);bottomMargin=dp(8)})
+        val scroll=ScrollView(context).apply{isVerticalScrollBarEnabled=false}
+        musicList=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL}
+        scroll.addView(musicList,ViewGroup.LayoutParams(MATCH,WRAP));page.addView(scroll,LinearLayout.LayoutParams(MATCH,0,1f))
+        return page
+    }
+
+    private fun loadLocalMusic(){
+        if(!::musicList.isInitialized)return
+        val permission=if(android.os.Build.VERSION.SDK_INT>=33)Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+        if(!checkSelfPermissionCompat(permission)){
+            musicList.removeAllViews()
+            musicList.addView(tv("Autorisez l'accès aux fichiers audio pour afficher votre musique.",16f,MUTED,gravity=Gravity.CENTER))
+            CarDataPermissionActivity.request(context,arrayOf(permission),"Musique");return
+        }
+        musicStatus.text="Recherche des morceaux…"
+        Thread{
+            val found=ArrayList<LocalTrack>()
+            runCatching{
+                val cols=arrayOf(MediaStore.Audio.Media._ID,MediaStore.Audio.Media.TITLE,MediaStore.Audio.Media.ARTIST,MediaStore.Audio.Media.DURATION)
+                context.contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,cols,"${MediaStore.Audio.Media.IS_MUSIC} != 0",null,"${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC")?.use{cur->
+                    val id=cur.getColumnIndexOrThrow(MediaStore.Audio.Media._ID);val title=cur.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                    val artist=cur.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST);val duration=cur.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                    while(cur.moveToNext()){val n=cur.getLong(id);found.add(LocalTrack(cur.getString(title).orEmpty(),cur.getString(artist).orEmpty(),cur.getLong(duration),Uri.withAppendedPath(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,n.toString())))}
+                }
+            }
+            ui.post{
+                localTracks=found;musicList.removeAllViews();musicStatus.text="${found.size} morceau(x) trouvé(s)"
+                if(found.isEmpty())musicList.addView(tv("Aucun fichier musical trouvé dans le téléphone.",16f,MUTED,gravity=Gravity.CENTER))
+                found.forEachIndexed{index,t->
+                    val row=LinearLayout(context).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;background=if(index==musicIndex)glass(10)else panelBg();setPadding(dp(10),dp(7),dp(10),dp(7));pressable();setOnClickListener{playLocalTrack(index)}}
+                    row.addView(ImageView(context).apply{setImageDrawable(CarIcons.icon(CarIcons.MUSIC,accentColor))},LinearLayout.LayoutParams(dp(26),dp(26)).apply{marginEnd=dp(10)})
+                    val labels=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL}
+                    labels.addView(tv(t.title.ifBlank{"Piste sans titre"},16f,TEXT,bold=index==musicIndex).apply{maxLines=1;ellipsize=TextUtils.TruncateAt.END})
+                    labels.addView(tv(t.artist.takeUnless{it.isBlank()||it=="<unknown>"}?:"Artiste inconnu",12f,MUTED))
+                    row.addView(labels,LinearLayout.LayoutParams(0,WRAP,1f));row.addView(tv("%d:%02d".format(t.duration/60000,(t.duration/1000)%60),12f,MUTED))
+                    musicList.addView(row,LinearLayout.LayoutParams(MATCH,dp(58)).apply{bottomMargin=dp(5)})
+                }
+            }
+        }.start()
+    }
+    private fun playLocalTrack(index:Int){
+        if(localTracks.isEmpty())return
+        musicIndex=Math.floorMod(index,localTracks.size);val t=localTracks[musicIndex]
+        val player=musicPlayer?:ExoPlayer.Builder(context).build().also{musicPlayer=it}
+        player.setMediaItem(MediaItem.fromUri(t.uri));player.prepare();player.play()
+        musicNow.text=t.title;musicStatus.text=t.artist;musicPlayIcon.setImageDrawable(CarIcons.icon(CarIcons.PAUSE,Color.WHITE))
+        for(i in 0 until musicList.childCount)musicList.getChildAt(i).background=if(i==musicIndex)glass(10)else panelBg()
+    }
+    private fun toggleLocalMusic(){
+        val player=musicPlayer
+        if(player==null||musicIndex<0){playLocalTrack(0);return}
+        if(player.isPlaying){player.pause();musicPlayIcon.setImageDrawable(CarIcons.icon(CarIcons.PLAY,Color.WHITE))}
+        else{player.play();musicPlayIcon.setImageDrawable(CarIcons.icon(CarIcons.PAUSE,Color.WHITE))}
+    }
+
     private fun buildYoutube(): View {
         val page = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
