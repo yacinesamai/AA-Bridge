@@ -168,7 +168,7 @@ object QuranPlayer {
                             val moshaf = moshafs.optJSONObject(j) ?: continue
                             val available = moshaf.optString("surah_list")
                             if (available.isNotBlank() &&
-                                !available.split(',').any { it.trim().toIntOrNull() == surah.number }) continue
+                                !available.split(',').any { it.trim().trimStart('0').ifEmpty { "0" }.toIntOrNull() == surah.number }) continue
                             val server = moshaf.optString("server").trim().trimEnd('/')
                             if (server.startsWith("https://") || server.startsWith("http://")) {
                                 result.add("$server/%03d.mp3".format(surah.number))
