@@ -22,6 +22,7 @@ class CarDisplay(
     private val context: Context,
     private val onOpenAa: () -> Unit,
     private val onLaunchApp: (String) -> Unit = {},
+    private val onExitAa: () -> Unit = {},
 ) {
     enum class Mode { STATUS, AA }
 
@@ -110,6 +111,7 @@ class CarDisplay(
             context, display, w, h, wm, hm,
             onSurface = { s -> aaOnSurface?.invoke(s) },
             onTouch = { pointers, actionIndex, action -> aaOnTouch?.invoke(pointers, actionIndex, action) },
+            onHome = { onExitAa() },
         )
     }
 

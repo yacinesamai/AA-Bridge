@@ -37,7 +37,7 @@ class CarSession(
     private var encoder: CarVideoEncoder? = null
     private var pxc: PxcChannel? = null
     private val features = CarFeatures(context)
-    private val display = CarDisplay(context, onOpenAa = { openAndroidAuto() }, onLaunchApp = { launchPhoneApp(it) })
+    private val display = CarDisplay(context, onOpenAa = { openAndroidAuto() }, onLaunchApp = { launchPhoneApp(it) }, onExitAa = { closeAa() })
 
     /** The driver left Android Auto on purpose; stay on Closed until they tap to reopen. */
     private fun closeAa() {

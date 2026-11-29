@@ -44,7 +44,11 @@ class AaCarPresentation(
     private val heightMargin: Int = 0,
     private val onSurface: (Surface?) -> Unit,
     private val onTouch: (pointers: List<Triple<Int, Int, Int>>, actionIndex: Int, action: Int) -> Unit,
+    /** Back to the car home screen (shown as a small button that fades out). */
+    private val onHome: () -> Unit = {},
 ) : Presentation(context, display) {
+
+    private var revealHome: () -> Unit = {}
 
     private var surface: Surface? = null
     private val touchLogger = dev.caraalink.diagnostics.DiagnosticLogger(context, "aa-touch")
@@ -124,6 +128,7 @@ class AaCarPresentation(
             // capture, compare the logged (x,y) for a tap on a known AA
             // button against that button's real on-screen position.
             if (action == 0) {
+                revealHome()
                 touchLogger.log("DOWN rawX=${ev.getX(0)} rawY=${ev.getY(0)} viewW=${v.width} viewH=${v.height} " +
                     "videoW=$videoWidth videoH=$videoHeight widthMargin=$widthMargin heightMargin=$heightMargin " +
                     "-> mappedX=${pointers[0].first} mappedY=${pointers[0].second}")
@@ -166,6 +171,32 @@ class AaCarPresentation(
         }
         root.addView(area, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(starting, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // Way back to the car home screen: visible at start (and until the first frame lands,
+        // so a black screen is never a dead end), then fades after a touch-free moment and
+        // comes back on the next touch.
+        val homeHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        val homeBtn = FrameLayout(context).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(0xB3000000.toInt())
+                setStroke(dp(2), 0x66FFFFFF)
+            }
+            addView(
+                android.widget.ImageView(context).apply { setImageDrawable(CarIcons.icon(CarIcons.HOME, Color.WHITE)) },
+                FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER),
+            )
+            setOnClickListener { onHome() }
+        }
+        val hideHome = Runnable { if (starting.visibility == View.GONE) homeBtn.visibility = View.GONE }
+        revealHome = {
+            homeBtn.visibility = View.VISIBLE
+            homeHandler.removeCallbacks(hideHome)
+            homeHandler.postDelayed(hideHome, 4000)
+        }
+        root.addView(homeBtn, FrameLayout.LayoutParams(dp(60), dp(60), Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(10); marginEnd = dp(10)
+        })
+        revealHome()
         dev.caraalink.diagnostics.PerfStats.attachHud(context, root)
         setContentView(root)
     }
