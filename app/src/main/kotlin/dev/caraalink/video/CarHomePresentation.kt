@@ -649,7 +649,7 @@ class CarHomePresentation(
         val prayer = panelShell("PRIÈRE", 0xE6FFFFFF.toInt()).apply {
             gravity = Gravity.CENTER_VERTICAL
             pressable()
-            setOnClickListener { showPage(prayerPage) }
+            setOnClickListener { showPage(quranPage) }
         }
         pName = tv("", 36f, Color.WHITE, bold = true)
         pTime = tv("", 24f, Color.WHITE)
