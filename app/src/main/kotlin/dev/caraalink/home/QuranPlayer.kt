@@ -113,52 +113,82 @@ object QuranPlayer {
     }
 
     /**
-     * Resolve the reciter's current MP3Quran server first, then fall back to the
-     * documented AlQuran Cloud CDN. The server catalogue is public and may change,
-     * so it is resolved at playback time instead of relying on stale hard-coded URLs.
+     * Resolve a real recording from MP3Quran's live catalogue. Validate the resulting
+     * URL with a one-byte ranged request before handing it to ExoPlayer; this avoids
+     * presenting HTTP 404/403 responses as an audio player failure.
      */
-    private fun resolveStreamUrl(reciterId: String, surah: QuranSurah): String {
-        val keyword = when (reciterId) {
-            "ar.alafasy" -> "alafasy"
-            "ar.abdurrahmaansudais" -> "sudais"
-            "ar.husary" -> "husary"
-            "ar.minshawi" -> "minshawi"
-            "ar.mahermuaiqly" -> "maher"
-            "ar.shaatree" -> "shatri"
-            else -> ""
+    private fun canOpenAudio(url: String): Boolean = runCatching {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 7000
+            readTimeout = 7000
+            requestMethod = "GET"
+            setRequestProperty("Range", "bytes=0-0")
+            setRequestProperty("User-Agent", "AA-Bridge-Quran/1.2")
+            instanceFollowRedirects = true
         }
-        if (keyword.isNotEmpty()) {
-            runCatching {
-                val connection = (URL("https://mp3quran.net/api/v3/reciters?language=eng").openConnection() as HttpURLConnection).apply {
+        try {
+            val code = connection.responseCode
+            code in 200..299
+        } finally {
+            connection.disconnect()
+        }
+    }.getOrDefault(false)
+
+    private fun resolveStreamUrl(reciterId: String, surah: QuranSurah): String? {
+        val keywords = when (reciterId) {
+            "ar.alafasy" -> listOf("alafasy", "mishary")
+            "ar.abdurrahmaansudais" -> listOf("sudais", "abdul rahman", "abdurrahman")
+            "ar.husary" -> listOf("husary", "husari")
+            "ar.minshawi" -> listOf("minshawi", "menshawi")
+            "ar.mahermuaiqly" -> listOf("maher", "muaiqly", "muaiqli")
+            "ar.shaatree" -> listOf("shatri", "shaatree")
+            else -> emptyList()
+        }
+
+        for (language in listOf("eng", "ara")) {
+            val catalogUrl = "https://mp3quran.net/api/v3/reciters?language=$language"
+            val candidates = runCatching {
+                val connection = (URL(catalogUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 8000
                     readTimeout = 10000
                     requestMethod = "GET"
-                    setRequestProperty("User-Agent", "AA-Bridge-Quran/1.1")
+                    setRequestProperty("User-Agent", "AA-Bridge-Quran/1.2")
                 }
                 try {
-                    val body = connection.inputStream.bufferedReader().use { it.readText() }
-                    val recitersArray = JSONObject(body).optJSONArray("reciters") ?: return@runCatching null
+                    if (connection.responseCode !in 200..299) return@runCatching emptyList<String>()
+                    val recitersArray = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                        .optJSONArray("reciters") ?: return@runCatching emptyList<String>()
+                    val result = ArrayList<String>()
                     for (i in 0 until recitersArray.length()) {
                         val reciter = recitersArray.optJSONObject(i) ?: continue
-                        if (!reciter.optString("name").lowercase().contains(keyword)) continue
+                        val name = reciter.optString("name").lowercase()
+                        if (keywords.none { name.contains(it) }) continue
                         val moshafs = reciter.optJSONArray("moshaf") ?: continue
                         for (j in 0 until moshafs.length()) {
                             val moshaf = moshafs.optJSONObject(j) ?: continue
                             val available = moshaf.optString("surah_list")
-                            if (available.isNotBlank() && !available.split(',').any { it.trim() == surah.number.toString() }) continue
-                            val server = moshaf.optString("server").trim()
-                            if (server.startsWith("https://")) {
-                                return@runCatching server.trimEnd('/') + "/" + "%03d".format(surah.number) + ".mp3"
+                            if (available.isNotBlank() &&
+                                !available.split(',').any { it.trim().toIntOrNull() == surah.number }) continue
+                            val server = moshaf.optString("server").trim().trimEnd('/')
+                            if (server.startsWith("https://") || server.startsWith("http://")) {
+                                result.add("$server/%03d.mp3".format(surah.number))
                             }
                         }
                     }
-                    null
+                    result
                 } finally {
                     connection.disconnect()
                 }
-            }.getOrNull()?.let { return it }
+            }.getOrDefault(emptyList())
+            for (candidate in candidates) if (canOpenAudio(candidate)) return candidate
         }
-        return "https://cdn.islamic.network/quran/audio-surah/128/$reciterId/${surah.number}.mp3"
+
+        // Last-resort CDN candidates; not every reciter is published for every surah.
+        val cdnCandidates = listOf(
+            "https://cdn.islamic.network/quran/audio-surah/128/$reciterId/${surah.number}.mp3",
+            "https://cdn.islamic.network/quran/audio-surah/64/$reciterId/${surah.number}.mp3",
+        )
+        return cdnCandidates.firstOrNull { canOpenAudio(it) }
     }
 
     fun play(context: Context, surah: QuranSurah, reciterId: String) {
@@ -173,6 +203,12 @@ object QuranPlayer {
             val url = resolveStreamUrl(reciter.id, surah)
             main.post {
                 if (request != requestId) return@post
+                if (url == null) {
+                    playing = false
+                    status = "Audio indisponible pour cette sourate avec ce récitant"
+                    listener?.invoke()
+                    return@post
+                }
                 val p = ensurePlayer(context)
                 p.setMediaItem(MediaItem.fromUri(url))
                 p.prepare()
