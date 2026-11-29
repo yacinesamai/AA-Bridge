@@ -158,7 +158,7 @@ class CarHomePresentation(
     private val accent2 get() = shiftHue(accentColor, 28f)
     private val primaryViews = ArrayList<TextView>()
     private val allTextViews = ArrayList<TextView>()
-    private var fontFamily = prefs.getString("font_family", "sans-serif-medium") ?: "sans-serif-medium"
+    private var fontFamily = (prefs.getString("font_family", "sans-serif-medium") ?: "sans-serif-medium").let { if (it == "sans-serif") "sans-serif-medium" else it }
 
     private lateinit var content: FrameLayout
     private lateinit var homePage: View
@@ -225,6 +225,8 @@ class CarHomePresentation(
     private var ytArabic = false
 
     // phone page
+    private lateinit var phContactsTab: TextView
+    private lateinit var phCallsTab: TextView
     private lateinit var phSearchTv: TextView
     private lateinit var phList: LinearLayout
     private lateinit var phScroll: ScrollView
@@ -383,6 +385,7 @@ class CarHomePresentation(
         for (t in primaryViews) t.setTextColor(fontColor)
         for (t in allTextViews) t.typeface = Typeface.create(fontFamily, if (t.typeface?.isBold == true) Typeface.BOLD else Typeface.NORMAL)
         styleChips()
+        stylePhoneTabs()
         swatchAccent.background = oval(accent)
         swatchBg.background = oval(bgColor)
         swatchFont.background = oval(fontColor)
@@ -928,10 +931,10 @@ class CarHomePresentation(
         // contacts
         val left = panelShell("CONTACTS ET HISTORIQUE")
         val tabs = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(4)) }
-        val contactsTab = keyText("Contacts", true) { phoneMode = "contacts"; renderContacts() }
-        val callsTab = keyText("Appels récents") { phoneMode = "calls"; ensureCallHistory() }
-        tabs.addView(contactsTab, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(6) })
-        tabs.addView(callsTab, LinearLayout.LayoutParams(0, dp(44), 1f))
+        phContactsTab = keyText("Contacts", true) { phoneMode = "contacts"; stylePhoneTabs(); renderContacts() } as TextView
+        phCallsTab = keyText("Historique", false) { phoneMode = "calls"; stylePhoneTabs(); ensureCallHistory() } as TextView
+        tabs.addView(phContactsTab, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(6) })
+        tabs.addView(phCallsTab, LinearLayout.LayoutParams(0, dp(44), 1f))
         left.addView(tabs, LinearLayout.LayoutParams(MATCH, dp(52)))
         phSearchTv = tv("", 20f, Color.WHITE).apply {
             background = glass(10)
@@ -1058,6 +1061,15 @@ class CarHomePresentation(
                 LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(10) })
             addView(tv(label, 19f, Color.WHITE, bold = true))
         }
+
+    private fun stylePhoneTabs() {
+        if (!::phContactsTab.isInitialized || !::phCallsTab.isInitialized) return
+        val contactsSelected = phoneMode == "contacts"
+        phContactsTab.background = if (contactsSelected) gradient(accent, accent2, 12) else glass(12)
+        phCallsTab.background = if (!contactsSelected) gradient(accent, accent2, 12) else glass(12)
+        phContactsTab.setTextColor(if (contactsSelected) Color.WHITE else MUTED)
+        phCallsTab.setTextColor(if (!contactsSelected) Color.WHITE else MUTED)
+    }
 
     private fun rebuildPhoneKeys() {
         fillKeyboard(
