@@ -376,20 +376,27 @@ class UsbLinkForegroundService : Service() {
         override fun onPeers(peers: List<NearbyDevice>) {
             val target = wirelessTarget ?: return
             if (connectingTo != null || carHost != null) return
-            when (val match = findCar(peers, target)) {
-                is CarMatch.Found -> {
-                    connectingTo = match.device.address
-                    val found = target.copy(name = match.device.name)
-                    wirelessTarget = found
-                    val reconnecting = reconnectUntil > 0
-                    ConnectionStateHolder.update {
-                        it.copy(wireless = if (reconnecting) WirelessPhase.RECONNECTING else WirelessPhase.CONNECTING, suggestion = null, target = found)
-                    }
-                    wirelessLink?.connect(match.device.address)
-                    if (!reconnecting) armWirelessTimeout(CONNECT_TIMEOUT_MS) { onAttemptFailed() }
+            val match = findCar(peers, target)
+            // A Wi-Fi Direct address can change after the head unit restarts.
+            // If exactly one discovered device has the remembered name, reuse it
+            // automatically; if several share that name, keep the safe manual choice.
+            val candidate = when (match) {
+                is CarMatch.Found -> match.device
+                is CarMatch.SameName -> peers.filter { it.name.equals(target.name, ignoreCase = true) }.singleOrNull()
+                CarMatch.None -> null
+            }
+            if (candidate != null) {
+                connectingTo = candidate.address
+                val found = RememberedCar(candidate.name, candidate.address)
+                wirelessTarget = found
+                val reconnecting = reconnectUntil > 0
+                ConnectionStateHolder.update {
+                    it.copy(wireless = if (reconnecting) WirelessPhase.RECONNECTING else WirelessPhase.CONNECTING, suggestion = null, target = found)
                 }
-                is CarMatch.SameName -> ConnectionStateHolder.update { it.copy(suggestion = match.device) }
-                CarMatch.None -> {}
+                wirelessLink?.connect(candidate.address)
+                if (!reconnecting) armWirelessTimeout(CONNECT_TIMEOUT_MS) { onAttemptFailed() }
+            } else if (match is CarMatch.SameName) {
+                ConnectionStateHolder.update { it.copy(suggestion = match.device) }
             }
         }
 
