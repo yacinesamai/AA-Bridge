@@ -7,6 +7,7 @@ import android.content.Intent
 import android.Manifest
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
+import android.provider.Settings
 import android.database.Cursor
 import android.graphics.Canvas
 import android.graphics.Color
@@ -572,8 +573,9 @@ class CarHomePresentation(
         item({ CarIcons.icon(CarIcons.PLAY, it) }, ytPage) { showPage(ytPage) }
         item({ CarIcons.mosque(it) }, quranPage) { showPage(quranPage) }
         item({ CarIcons.icon(CarIcons.RADIO, it) }, radioPage) { showPage(radioPage) }
-        item({ CarIcons.icon(CarIcons.MAP, it) }, agendaPage) { showPage(agendaPage) }
+        item({ CarIcons.icon(CarIcons.CALENDAR, it) }, agendaPage) { showPage(agendaPage) }
         item({ CarIcons.icon(CarIcons.PHONE, it) }, phonePage) { showPage(phonePage) }
+        item({ CarIcons.icon(CarIcons.TV, it) }, null) { openCastSettings() }
         // Prayer times are integrated at the top of the Quran page; keep one combined shortcut.
         rail.addView(View(context).apply { setBackgroundColor(0x33FFFFFF) },
             LinearLayout.LayoutParams(MATCH, dp(1)).apply { topMargin = dp(8); bottomMargin = dp(8) })
@@ -581,6 +583,15 @@ class CarHomePresentation(
         item({ CarIcons.icon(CarIcons.PALETTE, it) }, appearancePage) { showPage(appearancePage) }
         item({ CarIcons.icon(CarIcons.HOME, it) }, homePage) { showPage(homePage) }
         return rail
+    }
+
+    private fun openCastSettings() {
+        val castIntent = Intent(Settings.ACTION_CAST_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(castIntent) }.onFailure {
+            val fallback = Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(fallback) }
+                .onFailure { hint("Réglages de diffusion indisponibles sur ce téléphone") }
+        }
     }
 
     private fun updateRail() {
@@ -1266,7 +1277,7 @@ class CarHomePresentation(
             cell.addView(time)
             prayerRow.addView(cell, LinearLayout.LayoutParams(0, MATCH, 1f))
         }
-        prayerPanel.addView(prayerRow, LinearLayout.LayoutParams(MATCH, dp(58)))
+        prayerPanel.addView(prayerRow, LinearLayout.LayoutParams(MATCH, dp(78)))
         page.addView(prayerPanel, LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(8) })
 
         // Lower area: reciters on the left, Quran player and surah catalogue on the right.
@@ -1281,10 +1292,13 @@ class CarHomePresentation(
         lower.addView(reciterPanel, LinearLayout.LayoutParams(0, MATCH, 0.34f))
 
         val readerPanel = panelShell("LECTEUR DU CORAN").apply { setPadding(dp(14), dp(10), dp(14), dp(10)) }
-        quranNow = tv("Choisissez une sourate", 22f, TEXT, bold = true, gravity = Gravity.CENTER)
-        quranStatus = tv("Écoute en streaming · Internet requis", 14f, MUTED, gravity = Gravity.CENTER)
-        readerPanel.addView(quranNow, LinearLayout.LayoutParams(MATCH, dp(38)))
-        readerPanel.addView(quranStatus, LinearLayout.LayoutParams(MATCH, dp(28)))
+        quranNow = tv("Choisissez une sourate", 20f, TEXT, bold = true, gravity = Gravity.CENTER).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        quranStatus = tv("Écoute en streaming · Internet requis", 14f, MUTED, gravity = Gravity.CENTER).apply {
+            maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(dp(2).toFloat(), 1f)
+            setPadding(dp(6), dp(3), dp(6), dp(3))
+        }
+        readerPanel.addView(quranNow, LinearLayout.LayoutParams(MATCH, dp(40)))
+        readerPanel.addView(quranStatus, LinearLayout.LayoutParams(MATCH, dp(50)))
         val controls = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         controls.addView(roundButton(CarIcons.PREV, 48) { QuranPlayer.previous(context); refreshQuranState() },
             LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) })
@@ -1428,11 +1442,15 @@ class CarHomePresentation(
                     val hasEvent = agendaEvents.any { sameCalendarDay(it.start, millis) }
                     val isToday = date.get(Calendar.YEAR) == today.get(Calendar.YEAR) &&
                         date.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR)
-                    val cell = tv(day.toString(), 16f, if (selected) Color.WHITE else TEXT, bold = selected || isToday, gravity = Gravity.CENTER).apply {
+                    val cell = tv(day.toString(), 17f, 0xFFF2F6FC.toInt(), bold = selected || isToday, gravity = Gravity.CENTER).apply {
                         background = when {
                             selected -> gradient(accent, accent2, 10)
-                            hasEvent -> gradient(withAlpha(accent, 0x55), withAlpha(accent2, 0x55), 10)
-                            else -> glass(10)
+                            hasEvent -> gradient(withAlpha(accent, 0x88), withAlpha(accent2, 0x88), 10)
+                            else -> GradientDrawable().apply {
+                                setColor(0xFF182638.toInt())
+                                cornerRadius = dp(10).toFloat()
+                                setStroke(dp(1), 0x778DA6C0.toInt())
+                            }
                         }
                         setOnClickListener {
                             agendaSelectedDay = millis
