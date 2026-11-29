@@ -12,6 +12,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 data class QuranReciter(val id: String, val name: String)
 data class QuranSurah(val number: Int, val arabic: String, val transliteration: String, val ayahs: Int)
@@ -72,6 +75,7 @@ object QuranPlayer {
     private var player: ExoPlayer? = null
     private var selectedReciter = reciters.first().id
     private val main = Handler(Looper.getMainLooper())
+    private var requestId = 0
 
     fun reciterName(id: String) = reciters.firstOrNull { it.id == id }?.name ?: reciters.first().name
 
@@ -100,7 +104,7 @@ object QuranPlayer {
             }
             override fun onPlayerError(error: PlaybackException) {
                 playing = false
-                status = "Flux indisponible · vérifiez Internet"
+                status = "Flux indisponible · réessayez ou vérifiez Internet (${error.errorCodeName})"
                 listener?.invoke()
             }
         })
@@ -108,18 +112,74 @@ object QuranPlayer {
         return instance
     }
 
+    /**
+     * Resolve the reciter's current MP3Quran server first, then fall back to the
+     * documented AlQuran Cloud CDN. The server catalogue is public and may change,
+     * so it is resolved at playback time instead of relying on stale hard-coded URLs.
+     */
+    private fun resolveStreamUrl(reciterId: String, surah: QuranSurah): String {
+        val keyword = when (reciterId) {
+            "ar.alafasy" -> "alafasy"
+            "ar.abdurrahmaansudais" -> "sudais"
+            "ar.husary" -> "husary"
+            "ar.minshawi" -> "minshawi"
+            "ar.mahermuaiqly" -> "maher"
+            "ar.shaatree" -> "shatri"
+            else -> ""
+        }
+        if (keyword.isNotEmpty()) {
+            runCatching {
+                val connection = (URL("https://mp3quran.net/api/v3/reciters?language=eng").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000
+                    readTimeout = 10000
+                    requestMethod = "GET"
+                    setRequestProperty("User-Agent", "AA-Bridge-Quran/1.1")
+                }
+                try {
+                    val body = connection.inputStream.bufferedReader().use { it.readText() }
+                    val recitersArray = JSONObject(body).optJSONArray("reciters") ?: return@runCatching null
+                    for (i in 0 until recitersArray.length()) {
+                        val reciter = recitersArray.optJSONObject(i) ?: continue
+                        if (!reciter.optString("name").lowercase().contains(keyword)) continue
+                        val moshafs = reciter.optJSONArray("moshaf") ?: continue
+                        for (j in 0 until moshafs.length()) {
+                            val moshaf = moshafs.optJSONObject(j) ?: continue
+                            val available = moshaf.optString("surah_list")
+                            if (available.isNotBlank() && !available.split(',').any { it.trim() == surah.number.toString() }) continue
+                            val server = moshaf.optString("server").trim()
+                            if (server.startsWith("https://")) {
+                                return@runCatching server.trimEnd('/') + "/" + "%03d".format(surah.number) + ".mp3"
+                            }
+                        }
+                    }
+                    null
+                } finally {
+                    connection.disconnect()
+                }
+            }.getOrNull()?.let { return it }
+        }
+        return "https://cdn.islamic.network/quran/audio-surah/128/$reciterId/${surah.number}.mp3"
+    }
+
     fun play(context: Context, surah: QuranSurah, reciterId: String) {
         val reciter = reciters.firstOrNull { it.id == reciterId } ?: reciters.first()
         selectedReciter = reciter.id
         current = surah
-        status = "Connexion…"
+        status = "Recherche du flux audio…"
         playing = false
-        val url = "https://cdn.islamic.network/quran/audio-surah/128/${reciter.id}/${surah.number}.mp3"
-        val p = ensurePlayer(context)
-        p.setMediaItem(MediaItem.fromUri(url))
-        p.prepare()
-        p.playWhenReady = true
+        val request = ++requestId
         listener?.invoke()
+        Thread {
+            val url = resolveStreamUrl(reciter.id, surah)
+            main.post {
+                if (request != requestId) return@post
+                val p = ensurePlayer(context)
+                p.setMediaItem(MediaItem.fromUri(url))
+                p.prepare()
+                p.playWhenReady = true
+                listener?.invoke()
+            }
+        }.start()
     }
 
     fun togglePause() {
@@ -142,6 +202,7 @@ object QuranPlayer {
     }
 
     fun stop() {
+        requestId++
         player?.stop()
         player?.clearMediaItems()
         current = null
