@@ -34,8 +34,12 @@ import android.widget.ScrollView
 import android.widget.TextView
 import dev.caraalink.home.Adhkar
 import dev.caraalink.home.AppLauncher
+import dev.caraalink.home.CallController
+import dev.caraalink.home.Contact
 import dev.caraalink.home.HijriDate
 import dev.caraalink.home.HomeRepository
+import dev.caraalink.home.PhoneBook
+import dev.caraalink.home.PhonePermissionActivity
 import dev.caraalink.home.Prayer
 import dev.caraalink.home.PrayerCalc
 import dev.caraalink.home.RadioDirectory
@@ -145,6 +149,7 @@ class CarHomePresentation(
     private lateinit var radioPage: View
     private lateinit var ytPage: View
     private lateinit var appearancePage: View
+    private lateinit var phonePage: View
     private val pages = ArrayList<View>()
     private var currentPage: View? = null
 
@@ -200,6 +205,26 @@ class CarHomePresentation(
     private var ytQuery = ""
     private var ytArabic = false
 
+    // phone page
+    private lateinit var phSearchTv: TextView
+    private lateinit var phList: LinearLayout
+    private lateinit var phScroll: ScrollView
+    private lateinit var phKeyboard: View
+    private lateinit var phKeys: LinearLayout
+    private lateinit var phNameTv: TextView
+    private lateinit var phNumberTv: TextView
+    private lateinit var phHint: TextView
+    private lateinit var phCallCard: View
+    private lateinit var phCallTitle: TextView
+    private lateinit var phCallState: TextView
+    private lateinit var phAnswerBtn: View
+    private var phDial = ""
+    private var phDialName = ""
+    private var phSearch = ""
+    private var phArabic = false
+    private var contacts: List<Contact> = emptyList()
+    private var contactsLoaded = false
+
     // appearance page
     private lateinit var swatchAccent: View
     private lateinit var swatchBg: View
@@ -225,7 +250,8 @@ class CarHomePresentation(
         radioPage = buildRadio()
         ytPage = buildYoutube()
         appearancePage = buildAppearance()
-        pages.addAll(listOf(homePage, prayerPage, radioPage, ytPage, appearancePage))
+        phonePage = buildPhone()
+        pages.addAll(listOf(homePage, prayerPage, radioPage, ytPage, appearancePage, phonePage))
         for (p in pages) content.addView(p, FrameLayout.LayoutParams(MATCH, MATCH))
         body.addView(buildRail(), LinearLayout.LayoutParams(dp(96), MATCH))
         body.addView(content, LinearLayout.LayoutParams(0, MATCH, 1f))
@@ -245,12 +271,16 @@ class CarHomePresentation(
     override fun onStart() {
         super.onStart()
         RadioPlayer.listener = { refreshRadio() }
+        CallController.onChange = { onCallChanged() }
+        CallController.start(context)
         ui.post(tick)
     }
 
     override fun onStop() {
         ui.removeCallbacksAndMessages(null)
         RadioPlayer.listener = null
+        CallController.onChange = null
+        CallController.stop()
         web?.let { it.stopLoading(); it.destroy() }
         web = null
         super.onStop()
@@ -265,6 +295,7 @@ class CarHomePresentation(
         for (v in pages) v.visibility = if (v === p) View.VISIBLE else View.GONE
         if (p === radioPage) selectCategory(radioCat)
         if (p === ytPage) { ensureWeb().onResume() } else { web?.onPause(); ytKeyboard.visibility = View.GONE }
+        if (p === phonePage) { refreshCall(); ensureContacts() } else { phKeyboard.visibility = View.GONE }
         updateRail()
     }
 
@@ -484,12 +515,13 @@ class CarHomePresentation(
                 addView(img, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER))
             }
             railItems.add(RailItem(box, img, icon, page))
-            rail.addView(box, LinearLayout.LayoutParams(MATCH, dp(68)))
+            rail.addView(box, LinearLayout.LayoutParams(MATCH, dp(60)))
         }
         item({ CarIcons.icon(CarIcons.CAR, it) }, null) { onOpenAa() }
         item({ CarIcons.icon(CarIcons.PLAY, it) }, ytPage) { showPage(ytPage) }
         item({ CarIcons.icon(CarIcons.TV, it) }, null) { launchByLabel("yacine", "Yacine TV") }
         item({ CarIcons.icon(CarIcons.RADIO, it) }, radioPage) { showPage(radioPage) }
+        item({ CarIcons.icon(CarIcons.PHONE, it) }, phonePage) { showPage(phonePage) }
         item({ CarIcons.mosque(it) }, prayerPage) { showPage(prayerPage) }
         rail.addView(View(context).apply { setBackgroundColor(0x33FFFFFF) },
             LinearLayout.LayoutParams(MATCH, dp(1)).apply { topMargin = dp(8); bottomMargin = dp(8) })
@@ -816,6 +848,255 @@ class CarHomePresentation(
         return page
     }
 
+    // ------------------------------------------------------------------ Phone
+
+    private fun buildPhone(): View {
+        val root = FrameLayout(context)
+        val page = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        page.addView(tv("TÉLÉPHONE", 19f, TEXT, bold = true).apply { letterSpacing = 0.18f; setPadding(dp(8), 0, 0, 0) },
+            LinearLayout.LayoutParams(MATCH, dp(40)))
+        val body = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+
+        // contacts
+        val left = panelShell("CONTACTS")
+        phSearchTv = tv("", 20f, Color.WHITE).apply {
+            background = glass(10)
+            setPadding(dp(14), 0, dp(14), 0)
+            gravity = Gravity.CENTER_VERTICAL
+            maxLines = 1
+            pressable()
+            setOnClickListener { phKeyboard.visibility = if (phKeyboard.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+        }
+        left.addView(phSearchTv, LinearLayout.LayoutParams(MATCH, dp(52)).apply { topMargin = dp(10); bottomMargin = dp(8) })
+        val listRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        phList = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        phScroll = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            addView(phList, ViewGroup.LayoutParams(MATCH, WRAP))
+        }
+        listRow.addView(phScroll, LinearLayout.LayoutParams(0, MATCH, 1f))
+        val pager = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+        pager.addView(roundButton(CarIcons.UP, 60) { phScroll.smoothScrollBy(0, -(phScroll.height * 8 / 10)) },
+            LinearLayout.LayoutParams(dp(60), dp(60)).apply { bottomMargin = dp(12) })
+        pager.addView(roundButton(CarIcons.DOWN, 60) { phScroll.smoothScrollBy(0, phScroll.height * 8 / 10) },
+            LinearLayout.LayoutParams(dp(60), dp(60)))
+        listRow.addView(pager, LinearLayout.LayoutParams(dp(72), MATCH))
+        left.addView(listRow, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        body.addView(left, LinearLayout.LayoutParams(0, MATCH, 1.25f))
+
+        // dial pad (+ call card on top while a call is going on)
+        val right = panelShell("COMPOSER")
+        val dialFrame = FrameLayout(context)
+        val dial = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        phNameTv = tv("", 17f, MUTED, gravity = Gravity.CENTER).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        phNumberTv = tv("", 36f, TEXT, bold = true, gravity = Gravity.CENTER).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.START }
+        val numRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        numRow.addView(phNumberTv, LinearLayout.LayoutParams(0, WRAP, 1f))
+        numRow.addView(roundButton(CarIcons.BACKSPACE, 52) {
+            if (phDial.isNotEmpty()) { phDial = phDial.dropLast(1); phDialName = ""; updateDial() }
+        }, LinearLayout.LayoutParams(dp(52), dp(52)))
+        dial.addView(phNameTv, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) })
+        dial.addView(numRow, LinearLayout.LayoutParams(MATCH, dp(56)))
+        val pad = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        for (r in listOf("123", "456", "789", "*0#")) {
+            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            for (ch in r) {
+                row.addView(keyText(ch.toString()) {
+                    if (phDial.length < 20) { phDial += ch; phDialName = ""; updateDial() }
+                }.also { (it as TextView).textSize = 30f }, LinearLayout.LayoutParams(0, MATCH, 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+            }
+            pad.addView(row, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { bottomMargin = dp(6) })
+        }
+        dial.addView(pad, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(6) })
+        val callBtn = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = gradient(0xFF16A34A.toInt(), 0xFF15803D.toInt(), 10)
+            pressable()
+            setOnClickListener { startCall() }
+        }
+        callBtn.addView(ImageView(context).apply { setImageDrawable(CarIcons.icon(CarIcons.PHONE, Color.WHITE)) },
+            LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(10) })
+        callBtn.addView(tv("Appeler", 22f, Color.WHITE, bold = true))
+        dial.addView(callBtn, LinearLayout.LayoutParams(MATCH, dp(64)))
+        dialFrame.addView(dial, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        // call card: covers the pad while a call rings or is on
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(0xF0101826.toInt())
+            visibility = View.GONE
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            setOnClickListener { }
+        }
+        card.addView(ImageView(context).apply { setImageDrawable(CarIcons.icon(CarIcons.PHONE, accentColor)) },
+            LinearLayout.LayoutParams(dp(64), dp(64)))
+        phCallTitle = tv("", 30f, Color.WHITE, bold = true, gravity = Gravity.CENTER).apply { maxLines = 2 }
+        phCallState = tv("", 20f, MUTED, gravity = Gravity.CENTER)
+        card.addView(phCallTitle, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(14) })
+        card.addView(phCallState, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6); bottomMargin = dp(22) })
+        val btns = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        phAnswerBtn = callAction(CarIcons.PHONE, "Répondre", 0xFF16A34A.toInt(), 0xFF15803D.toInt()) {
+            if (!CallController.answer(context)) phSay("Autorisation « Téléphone » manquante")
+        }
+        btns.addView(phAnswerBtn, LinearLayout.LayoutParams(dp(190), dp(64)).apply { marginEnd = dp(14) })
+        btns.addView(callAction(CarIcons.CALL_END, "Raccrocher", 0xFFDC2626.toInt(), 0xFF991B1B.toInt()) {
+            if (!CallController.hangUp(context)) phSay("Autorisation « Téléphone » manquante")
+        }, LinearLayout.LayoutParams(dp(190), dp(64)))
+        card.addView(btns)
+        phCallCard = card
+        dialFrame.addView(card, FrameLayout.LayoutParams(MATCH, MATCH))
+        right.addView(dialFrame, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        phHint = tv("", 14f, AMBER, gravity = Gravity.CENTER)
+        right.addView(phHint, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
+        body.addView(right, LinearLayout.LayoutParams(0, MATCH, 1f).apply { marginStart = dp(10) })
+        page.addView(body, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        root.addView(page, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        // keyboard for the contact search
+        val kb = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(0xF2101826.toInt())
+                cornerRadii = floatArrayOf(dp(8).toFloat(), dp(8).toFloat(), dp(8).toFloat(), dp(8).toFloat(), 0f, 0f, 0f, 0f)
+            }
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            visibility = View.GONE
+        }
+        phKeys = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        kb.addView(phKeys, LinearLayout.LayoutParams(MATCH, WRAP))
+        phKeyboard = kb
+        root.addView(kb, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+        rebuildPhoneKeys()
+        updateDial()
+        return root
+    }
+
+    private fun callAction(svg: String, label: String, c1: Int, c2: Int, onClick: () -> Unit): LinearLayout =
+        LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = gradient(c1, c2, 12)
+            pressable()
+            setOnClickListener { onClick() }
+            addView(ImageView(context).apply { setImageDrawable(CarIcons.icon(svg, Color.WHITE)) },
+                LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(10) })
+            addView(tv(label, 19f, Color.WHITE, bold = true))
+        }
+
+    private fun rebuildPhoneKeys() {
+        fillKeyboard(
+            phKeys, phArabic, { phArabic = !phArabic; rebuildPhoneKeys() },
+            { if (phSearch.length < 40) { phSearch += it; renderContacts() } },
+            { if (phSearch.isNotEmpty()) { phSearch = phSearch.dropLast(1); renderContacts() } },
+            { phKeyboard.visibility = View.GONE }, "OK",
+        )
+    }
+
+    private fun updateDial() {
+        phNumberTv.text = phDial
+        phNameTv.text = phDialName
+    }
+
+    private fun phSay(text: String) {
+        phHint.text = text
+        ui.postDelayed({ phHint.text = "" }, 5000)
+    }
+
+    private fun askPhonePermissions() {
+        PhonePermissionActivity.request(context)
+        phSay("Autorisez Contacts et Téléphone sur le téléphone (notification), puis rouvrez cette page")
+    }
+
+    private fun startCall() {
+        if (phDial.isBlank()) { phSay("Saisissez un numéro ou touchez un contact"); return }
+        if (!CallController.canCall(context)) { askPhonePermissions(); return }
+        if (!CallController.dial(context, phDial, phDialName)) phSay("Impossible de lancer l'appel")
+    }
+
+    private fun onCallChanged() {
+        refreshCall()
+        if (CallController.state == CallController.State.RINGING) showPage(phonePage)
+    }
+
+    private fun refreshCall() {
+        val st = CallController.state
+        phCallCard.visibility = if (st == CallController.State.IDLE) View.GONE else View.VISIBLE
+        phCallTitle.text = CallController.name.ifBlank { CallController.number.ifBlank { "Appel" } }
+        phCallState.text = when (st) {
+            CallController.State.RINGING -> "Appel entrant…"
+            CallController.State.ACTIVE -> "Appel en cours"
+            else -> ""
+        }
+        phAnswerBtn.visibility = if (st == CallController.State.RINGING) View.VISIBLE else View.GONE
+    }
+
+    private fun ensureContacts() {
+        if (!PhoneBook.allowed(context)) { renderContacts(); return }
+        if (contactsLoaded) { renderContacts(); return }
+        val c = context
+        Thread {
+            val list = PhoneBook.load(c)
+            ui.post { contacts = list; contactsLoaded = true; renderContacts() }
+        }.start()
+        renderContacts()
+    }
+
+    private fun renderContacts() {
+        phSearchTv.text = if (phSearch.isEmpty()) "Rechercher un contact…" else phSearch
+        phSearchTv.setTextColor(if (phSearch.isEmpty()) MUTED else Color.WHITE)
+        phList.removeAllViews()
+        if (!PhoneBook.allowed(context)) {
+            phList.addView(tv("Les contacts ne sont pas autorisés.", 17f, MUTED, gravity = Gravity.CENTER)
+                .apply { setPadding(dp(12), dp(24), dp(12), dp(10)) }, LinearLayout.LayoutParams(MATCH, WRAP))
+            phList.addView(callAction(CarIcons.PHONE, "Autoriser", accentColor, accent2) { askPhonePermissions() },
+                LinearLayout.LayoutParams(dp(220), dp(60)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+            return
+        }
+        if (!contactsLoaded) {
+            phList.addView(tv("Chargement des contacts…", 17f, MUTED, gravity = Gravity.CENTER)
+                .apply { setPadding(dp(12), dp(28), dp(12), dp(28)) }, LinearLayout.LayoutParams(MATCH, WRAP))
+            return
+        }
+        val q = phSearch.trim().lowercase()
+        val digits = q.filter { it.isDigit() }
+        val shown = contacts.filter {
+            q.isEmpty() || it.name.lowercase().contains(q) || (digits.isNotEmpty() && it.number.filter { ch -> ch.isDigit() }.contains(digits))
+        }
+        if (shown.isEmpty()) {
+            phList.addView(tv(if (contacts.isEmpty()) "Aucun contact avec numéro." else "Aucun résultat.", 17f, MUTED, gravity = Gravity.CENTER)
+                .apply { setPadding(dp(12), dp(28), dp(12), dp(28)) }, LinearLayout.LayoutParams(MATCH, WRAP))
+            return
+        }
+        for (ct in shown.take(60)) {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = panelBg()
+                setPadding(dp(14), 0, dp(6), 0)
+                pressable()
+                setOnClickListener { phDial = ct.number; phDialName = ct.name; updateDial() }
+            }
+            row.addView(avatar(ct.name, 48), LinearLayout.LayoutParams(dp(56), dp(56)))
+            val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(8), 0) }
+            col.addView(tv(ct.name, 19f, TEXT, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+            col.addView(tv(ct.number, 14f, MUTED))
+            row.addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))
+            row.addView(roundButton(CarIcons.PHONE, 52) {
+                phDial = ct.number; phDialName = ct.name; updateDial(); startCall()
+            }, LinearLayout.LayoutParams(dp(52), dp(52)))
+            phList.addView(row, LinearLayout.LayoutParams(MATCH, dp(72)).apply { bottomMargin = dp(8) })
+        }
+        if (shown.size > 60) {
+            phList.addView(tv("Tapez quelques lettres pour affiner (${shown.size} contacts)", 14f, MUTED, gravity = Gravity.CENTER)
+                .apply { setPadding(dp(8), dp(8), dp(8), dp(8)) }, LinearLayout.LayoutParams(MATCH, WRAP))
+        }
+    }
+
     // ------------------------------------------------------------------ YouTube
 
     private fun buildYoutube(): View {
@@ -955,8 +1236,21 @@ class CarHomePresentation(
     }
 
     private fun rebuildKeys() {
-        ytKeys.removeAllViews()
-        val rows = if (ytArabic) {
+        fillKeyboard(
+            ytKeys, ytArabic, { ytArabic = !ytArabic; rebuildKeys() },
+            { typeKey(it) },
+            { if (ytQuery.isNotEmpty()) { ytQuery = ytQuery.dropLast(1); ytQueryTv.text = ytQuery; mirrorToPage() } },
+            { ytSearch() }, "Rechercher",
+        )
+    }
+
+    /** Fills [keys] with an AZERTY (or Arabic) keyboard; shared by YouTube and the contact search. */
+    private fun fillKeyboard(
+        keys: LinearLayout, arabic: Boolean, toggleLang: () -> Unit,
+        onChar: (String) -> Unit, onBack: () -> Unit, onEnter: () -> Unit, enterLabel: String,
+    ) {
+        keys.removeAllViews()
+        val rows = if (arabic) {
             listOf("ضصثقفغعهخحجد", "شسيبلاتنمكط", "ئءؤرىةوزظذ")
         } else {
             listOf("1234567890", "azertyuiop", "qsdfghjklm", "wxcvbn'-.")
@@ -964,22 +1258,22 @@ class CarHomePresentation(
         for (r in rows) {
             val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
             for (ch in r) {
-                row.addView(keyText(ch.toString()) { typeKey(ch.toString()) }, LinearLayout.LayoutParams(0, MATCH, 1f).apply {
+                row.addView(keyText(ch.toString()) { onChar(ch.toString()) }, LinearLayout.LayoutParams(0, MATCH, 1f).apply {
                     marginStart = dp(3); marginEnd = dp(3)
                 })
             }
-            ytKeys.addView(row, LinearLayout.LayoutParams(MATCH, dp(42)).apply { bottomMargin = dp(6) })
+            keys.addView(row, LinearLayout.LayoutParams(MATCH, dp(46)).apply { bottomMargin = dp(6) })
         }
         val last = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val m = dp(3)
-        last.addView(keyText(if (ytArabic) "ABC" else "عربي") { ytArabic = !ytArabic; rebuildKeys() },
+        last.addView(keyText(if (arabic) "ABC" else "عربي") { toggleLang() },
             LinearLayout.LayoutParams(0, MATCH, 1.4f).apply { marginStart = m; marginEnd = m })
-        last.addView(keyText("espace") { typeKey(" ") }, LinearLayout.LayoutParams(0, MATCH, 4f).apply { marginStart = m; marginEnd = m })
-        last.addView(keyIcon(CarIcons.BACKSPACE) { if (ytQuery.isNotEmpty()) { ytQuery = ytQuery.dropLast(1); ytQueryTv.text = ytQuery; mirrorToPage() } },
+        last.addView(keyText("espace") { onChar(" ") }, LinearLayout.LayoutParams(0, MATCH, 4f).apply { marginStart = m; marginEnd = m })
+        last.addView(keyIcon(CarIcons.BACKSPACE) { onBack() },
             LinearLayout.LayoutParams(0, MATCH, 1.4f).apply { marginStart = m; marginEnd = m })
-        last.addView(keyText("Rechercher", accentFill = true) { ytSearch() },
+        last.addView(keyText(enterLabel, accentFill = true) { onEnter() },
             LinearLayout.LayoutParams(0, MATCH, 2.4f).apply { marginStart = m; marginEnd = m })
-        ytKeys.addView(last, LinearLayout.LayoutParams(MATCH, dp(54)))
+        keys.addView(last, LinearLayout.LayoutParams(MATCH, dp(54)))
     }
 
     private fun typeKey(c: String) {
