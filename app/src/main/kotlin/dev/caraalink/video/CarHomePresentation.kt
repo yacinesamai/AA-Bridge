@@ -25,6 +25,7 @@ import android.os.Looper
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Display
+import android.view.KeyEvent
 import android.view.Gravity
 import android.view.MotionEvent
 import android.widget.PopupMenu
@@ -326,6 +327,16 @@ class CarHomePresentation(
             ticks++
             ui.postDelayed(this, 15_000)
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val handled = when (event.keyCode) {
+            KeyEvent.KEYCODE_MEDIA_NEXT -> { if (activeMediaSource.isNotEmpty()) { if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) activeMediaNext(); true } else false }
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { if (activeMediaSource.isNotEmpty()) { if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) activeMediaPrevious(); true } else false }
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (activeMediaSource.isNotEmpty()) { if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) activeMediaToggle(); true } else false }
+            else -> false
+        }
+        return handled || super.dispatchKeyEvent(event)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1730,7 +1741,7 @@ class CarHomePresentation(
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> musicShuffle = !musicShuffle
-                2 -> musicSingleTrackMode = true
+                2 -> { musicSingleTrackMode = true; musicRepeatMode = Player.REPEAT_MODE_OFF }
                 3 -> musicSingleTrackMode = false
                 4 -> musicRepeatMode = Player.REPEAT_MODE_ONE
                 5 -> musicRepeatMode = Player.REPEAT_MODE_ALL
