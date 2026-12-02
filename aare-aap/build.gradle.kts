@@ -1,7 +1,8 @@
 // Isolated JVM build of AARE's phone-side AAP protocol engine.
 // The upstream repository is pinned as a submodule; no AARE APK or app UI is bundled.
 plugins {
-    id("org.jetbrains.kotlin.jvm") version "1.9.24"
+    // Reuse the Kotlin Gradle plugin already loaded by the root Android build.
+    id("org.jetbrains.kotlin.jvm")
     id("com.google.protobuf") version "0.9.4"
 }
 
