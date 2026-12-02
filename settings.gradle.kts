@@ -15,3 +15,6 @@ dependencyResolutionManagement {
 rootProject.name = "CarAALink"
 include(":app")
 include(":protocol")
+
+include(":aare-aap")
+project(":aare-aap").projectDir = file("aare-aap")

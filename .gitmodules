@@ -1,0 +1,3 @@
+[submodule "third_party/AARE"]
+	path = third_party/AARE
+	url = https://github.com/prototux/AARE.git
