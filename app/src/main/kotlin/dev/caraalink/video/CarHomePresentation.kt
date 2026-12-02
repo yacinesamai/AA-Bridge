@@ -205,6 +205,7 @@ class CarHomePresentation(
     // home
     private lateinit var statusTv: TextView
     private lateinit var clockTv: TextView
+    private lateinit var clockSecondsTv: TextView
     private lateinit var dateTv: TextView
     private lateinit var hijriTv: TextView
     private lateinit var wCity: TextView
@@ -300,6 +301,12 @@ class CarHomePresentation(
     private lateinit var swatchFont: View
 
     private var ticks = 0
+    private val clockTick = object : Runnable {
+        override fun run() {
+            refreshClock()
+            ui.postDelayed(this, 1_000)
+        }
+    }
     private val tick = object : Runnable {
         override fun run() {
             refreshAll()
@@ -347,6 +354,7 @@ class CarHomePresentation(
         CallController.onChange = { onCallChanged() }
         CallController.start(context)
         ui.post(tick)
+        ui.post(clockTick)
     }
 
     override fun onStop() {
@@ -427,10 +435,17 @@ class CarHomePresentation(
 
     // ------------------------------------------------------------------ refresh
 
-    private fun refreshAll() {
+    private fun refreshClock() {
         val now = Date()
         val fr = Locale.FRENCH
         clockTv.text = SimpleDateFormat("HH:mm", fr).format(now)
+        clockSecondsTv.text = SimpleDateFormat("ss", fr).format(now)
+    }
+
+    private fun refreshAll() {
+        val now = Date()
+        val fr = Locale.FRENCH
+        refreshClock()
         val dateText = SimpleDateFormat("EEEE d MMMM yyyy", fr).format(now).replaceFirstChar { it.uppercase() }
         val hijri = HijriDate.format()
         dateTv.text = dateText
@@ -469,7 +484,7 @@ class CarHomePresentation(
             val cal = Calendar.getInstance()
             val times = PrayerCalc.today(place.lat, place.lng, place.elevation, cal)
             val next = PrayerCalc.next(place.lat, place.lng, place.elevation, cal)
-            pName.text = next.prayer.fr
+            pName.text = next.prayer.ar
             pTime.text = next.timeText
             pIn.text = PrayerCalc.untilText(next.minutesAway)
             ppCity.text = place.city ?: "Ma position"
@@ -654,9 +669,23 @@ class CarHomePresentation(
         val top = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
 
         // time
-        val time = panelShell("HEURE").apply { gravity = Gravity.CENTER_VERTICAL }
-        clockTv = tv("", 1f, TEXT)
-        time.addView(AnalogClockView(context, accentColor), LinearLayout.LayoutParams(dp(116), dp(116)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(4); bottomMargin = dp(4) })
+        val time = panelShell("").apply { gravity = Gravity.CENTER_VERTICAL }
+        clockTv = tv("", 42f, TEXT, bold = true)
+        clockSecondsTv = tv("", 18f, GOLD, bold = true)
+        val digitalClock = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            addView(clockTv)
+            addView(clockSecondsTv, LinearLayout.LayoutParams(WRAP, WRAP).apply {
+                gravity = Gravity.BOTTOM
+                leftMargin = dp(7)
+                bottomMargin = dp(6)
+            })
+        }
+        time.addView(digitalClock, LinearLayout.LayoutParams(MATCH, WRAP).apply {
+            topMargin = dp(8)
+            bottomMargin = dp(10)
+        })
         dateTv = tv("", 19f, TEXT, bold = true)
         hijriTv = tv("", 15f, GOLD)
         time.addView(clockTv, LinearLayout.LayoutParams(0, 0))
@@ -665,7 +694,7 @@ class CarHomePresentation(
         top.addView(time, LinearLayout.LayoutParams(0, MATCH, 1.25f))
 
         // weather
-        val weather = panelShell("MÉTÉO").apply { gravity = Gravity.CENTER_VERTICAL }
+        val weather = panelShell("").apply { gravity = Gravity.CENTER_VERTICAL }
         wCity = tv("", 15f, MUTED, bold = true)
         wIcon = ImageView(context)
         wTemp = tv("", 52f, TEXT, bold = true)
@@ -681,7 +710,7 @@ class CarHomePresentation(
         top.addView(weather, LinearLayout.LayoutParams(0, MATCH, 1.05f).apply { marginStart = dp(8); marginEnd = dp(8) })
 
         // next prayer (filled with the accent colour)
-        val prayer = panelShell("PRIÈRE", 0xE6FFFFFF.toInt()).apply {
+        val prayer = panelShell("", 0xE6FFFFFF.toInt()).apply {
             gravity = Gravity.CENTER_VERTICAL
             pressable()
             setOnClickListener { showPage(quranPage) }
