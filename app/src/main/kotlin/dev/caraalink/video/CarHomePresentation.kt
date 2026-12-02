@@ -688,7 +688,6 @@ class CarHomePresentation(
         })
         dateTv = tv("", 19f, TEXT, bold = true)
         hijriTv = tv("", 15f, GOLD)
-        time.addView(clockTv, LinearLayout.LayoutParams(0, 0))
         time.addView(dateTv)
         time.addView(hijriTv, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(2) })
         top.addView(time, LinearLayout.LayoutParams(0, MATCH, 1.25f))
@@ -1876,7 +1875,9 @@ class CarHomePresentation(
         orientation = LinearLayout.VERTICAL
         background = panelBg()
         setPadding(dp(16), dp(12), dp(16), dp(12))
-        addView(tv(title, 13f, titleColor, bold = true).apply { letterSpacing = 0.2f })
+        if (title.isNotBlank()) {
+            addView(tv(title, 13f, titleColor, bold = true).apply { letterSpacing = 0.2f })
+        }
     }
 
     private fun panelBg(): GradientDrawable = GradientDrawable().apply {
