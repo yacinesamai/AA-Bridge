@@ -198,8 +198,9 @@ class CarHomePresentation(
     private lateinit var musicPlayIcon:ImageView
     private var musicPlayer:ExoPlayer?=null
     private var musicIndex=-1
-    private var musicShuffle = false
-    private var musicRepeatMode = Player.REPEAT_MODE_ALL
+    private var musicShuffle = prefs.getBoolean("music_shuffle", false)
+    private var musicSingleTrackMode = prefs.getBoolean("music_single_track", false)
+    private var musicRepeatMode = prefs.getInt("music_repeat", Player.REPEAT_MODE_ALL)
     private lateinit var musicOptionsButton: View
     private var activeMediaSource = ""
     private val pages = ArrayList<View>()
@@ -1677,7 +1678,7 @@ class CarHomePresentation(
                     refreshHomeMedia()
                 }
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                    musicIndex = player.currentMediaItemIndex
+                    if (!musicSingleTrackMode) musicIndex = player.currentMediaItemIndex
                     refreshMusicSelection()
                     refreshHomeMedia()
                 }
@@ -1692,7 +1693,9 @@ class CarHomePresentation(
         musicIndex=Math.floorMod(index,localTracks.size)
         activeMediaSource = "music"
         val player=ensureMusicPlayer()
-        player.setMediaItems(localTracks.map { MediaItem.fromUri(it.uri) }, musicIndex, 0L)
+        val queue = if (musicSingleTrackMode) listOf(localTracks[musicIndex]) else localTracks
+        val startIndex = if (musicSingleTrackMode) 0 else musicIndex
+        player.setMediaItems(queue.map { MediaItem.fromUri(it.uri) }, startIndex, 0L)
         player.shuffleModeEnabled = musicShuffle
         player.repeatMode = musicRepeatMode
         player.prepare();player.play()
@@ -1719,18 +1722,23 @@ class CarHomePresentation(
     private fun showMusicOptions() {
         val popup = PopupMenu(context, musicOptionsButton)
         popup.menu.add(0, 1, 0, if (musicShuffle) "✓ Lecture aléatoire" else "Lecture aléatoire")
-        popup.menu.add(0, 2, 1, if (musicRepeatMode == Player.REPEAT_MODE_ALL) "✓ Répéter toute la liste" else "Répéter toute la liste")
-        popup.menu.add(0, 3, 2, if (musicRepeatMode == Player.REPEAT_MODE_ONE) "✓ Répéter une piste" else "Répéter une piste")
-        popup.menu.add(0, 4, 3, if (musicRepeatMode == Player.REPEAT_MODE_OFF) "✓ Sans répétition" else "Sans répétition")
+        popup.menu.add(0, 2, 1, if (musicSingleTrackMode) "✓ Lecture d'une seule piste" else "Lecture d'une seule piste")
+        popup.menu.add(0, 3, 2, if (!musicSingleTrackMode) "✓ Lire toute la liste" else "Lire toute la liste")
+        popup.menu.add(0, 4, 3, if (musicRepeatMode == Player.REPEAT_MODE_ONE) "✓ Répéter la piste" else "Répéter la piste")
+        popup.menu.add(0, 5, 4, if (musicRepeatMode == Player.REPEAT_MODE_ALL) "✓ Répéter la liste" else "Répéter la liste")
+        popup.menu.add(0, 6, 5, if (musicRepeatMode == Player.REPEAT_MODE_OFF) "✓ Sans répétition" else "Sans répétition")
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> musicShuffle = !musicShuffle
-                2 -> musicRepeatMode = Player.REPEAT_MODE_ALL
-                3 -> musicRepeatMode = Player.REPEAT_MODE_ONE
-                4 -> musicRepeatMode = Player.REPEAT_MODE_OFF
+                2 -> musicSingleTrackMode = true
+                3 -> musicSingleTrackMode = false
+                4 -> musicRepeatMode = Player.REPEAT_MODE_ONE
+                5 -> musicRepeatMode = Player.REPEAT_MODE_ALL
+                6 -> musicRepeatMode = Player.REPEAT_MODE_OFF
             }
             musicPlayer?.let { it.shuffleModeEnabled = musicShuffle; it.repeatMode = musicRepeatMode }
-            prefs.edit().putBoolean("music_shuffle", musicShuffle).putInt("music_repeat", musicRepeatMode).apply()
+            prefs.edit().putBoolean("music_shuffle", musicShuffle).putBoolean("music_single_track", musicSingleTrackMode).putInt("music_repeat", musicRepeatMode).apply()
+            if (musicIndex >= 0 && localTracks.isNotEmpty()) playLocalTrack(musicIndex)
             true
         }
         popup.show()
@@ -1779,7 +1787,7 @@ class CarHomePresentation(
 
     private fun activeMediaNext() {
         when (activeMediaSource) {
-            "music" -> musicPlayer?.let { if (musicIndex < localTracks.lastIndex) it.seekToNextMediaItem() else if (musicRepeatMode == Player.REPEAT_MODE_ALL) it.seekTo(0, 0L) }
+            "music" -> if (!musicSingleTrackMode) musicPlayer?.let { if (musicIndex < localTracks.lastIndex) it.seekToNextMediaItem() else if (musicRepeatMode == Player.REPEAT_MODE_ALL) it.seekTo(0, 0L) }
             "radio" -> RadioPlayer.next(context)
             "quran" -> QuranPlayer.next(context)
         }
@@ -1788,7 +1796,7 @@ class CarHomePresentation(
 
     private fun activeMediaPrevious() {
         when (activeMediaSource) {
-            "music" -> musicPlayer?.let { if (musicIndex > 0) it.seekToPreviousMediaItem() else if (musicRepeatMode == Player.REPEAT_MODE_ALL) it.seekTo(localTracks.lastIndex, 0L) }
+            "music" -> if (!musicSingleTrackMode) musicPlayer?.let { if (musicIndex > 0) it.seekToPreviousMediaItem() else if (musicRepeatMode == Player.REPEAT_MODE_ALL) it.seekTo(localTracks.lastIndex, 0L) }
             "radio" -> RadioPlayer.previous(context)
             "quran" -> QuranPlayer.previous(context)
         }
