@@ -27,6 +27,7 @@ import android.util.TypedValue
 import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
+import android.widget.PopupMenu
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -41,6 +42,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import dev.caraalink.home.Adhkar
@@ -196,6 +198,10 @@ class CarHomePresentation(
     private lateinit var musicPlayIcon:ImageView
     private var musicPlayer:ExoPlayer?=null
     private var musicIndex=-1
+    private var musicShuffle = false
+    private var musicRepeatMode = Player.REPEAT_MODE_ALL
+    private lateinit var musicOptionsButton: View
+    private var activeMediaSource = ""
     private val pages = ArrayList<View>()
     private var currentPage: View? = null
 
@@ -218,6 +224,11 @@ class CarHomePresentation(
     private lateinit var pIn: TextView
     private lateinit var dhikrAr: TextView
     private lateinit var dhikrFr: TextView
+    private lateinit var dhikrPanel: View
+    private lateinit var homeMediaPanel: LinearLayout
+    private lateinit var homeMediaTitle: TextView
+    private lateinit var homeMediaSubtitle: TextView
+    private lateinit var homeMediaPlayIcon: ImageView
     private lateinit var hintTv: TextView
     private lateinit var prayerCard: View
     private var dhikrShift = 0
@@ -349,8 +360,8 @@ class CarHomePresentation(
 
     override fun onStart() {
         super.onStart()
-        RadioPlayer.listener = { refreshRadio() }
-        QuranPlayer.listener = { refreshQuranState() }
+        RadioPlayer.listener = { refreshRadio(); refreshHomeMedia() }
+        QuranPlayer.listener = { refreshQuranState(); refreshHomeMedia() }
         CallController.onChange = { onCallChanged() }
         CallController.start(context)
         ui.post(tick)
@@ -453,6 +464,7 @@ class CarHomePresentation(
         val bat = repo.batteryPercent()
         statusTv.text = if (bat >= 0) "Connecté  ·  Batterie $bat %" else "Connecté"
 
+        refreshHomeMedia()
         val d = Adhkar.current(shift = dhikrShift)
         dhikrAr.text = d.ar
         dhikrFr.text = d.fr
@@ -514,6 +526,7 @@ class CarHomePresentation(
             else -> RadioPlayer.status
         }
         rPlayIcon.setImageDrawable(CarIcons.icon(if (RadioPlayer.playing) CarIcons.PAUSE else CarIcons.PLAY, Color.WHITE))
+        refreshHomeMedia()
         if (radioCat == "fav") radioList = RadioPlayer.favorites(c)
 
         rList.removeAllViews()
@@ -537,7 +550,7 @@ class CarHomePresentation(
                 background = if (isCur) gradient(withAlpha(accent, 0x88), withAlpha(accent2, 0x88), 8) else panelBg()
                 setPadding(dp(12), 0, dp(6), 0)
                 pressable()
-                setOnClickListener { RadioPlayer.play(c, s, radioList) }
+                setOnClickListener { activeMediaSource = "radio"; RadioPlayer.play(c, s, radioList); refreshHomeMedia() }
             }
             row.addView(avatar(s.name, 52), LinearLayout.LayoutParams(dp(60), dp(60)))
             val col = LinearLayout(c).apply {
@@ -742,7 +755,25 @@ class CarHomePresentation(
         dhikrFr = tv("", 15f, 0xFFC9D4E2.toInt(), gravity = Gravity.CENTER)
         dhikr.addView(dhikrAr, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(2) })
         dhikr.addView(dhikrFr, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(2) })
-        grid.addView(dhikr, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(8) })
+        dhikrPanel = dhikr
+        homeMediaPanel = panelShell("").apply { gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE }
+        val mediaLabels = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        homeMediaTitle = tv("", 20f, Color.WHITE, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        homeMediaSubtitle = tv("", 14f, 0xFFC9D4E2.toInt()).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        mediaLabels.addView(homeMediaTitle)
+        mediaLabels.addView(homeMediaSubtitle)
+        val mediaTop = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; addView(mediaLabels, LinearLayout.LayoutParams(0, WRAP, 1f)) }
+        val mediaControls = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        mediaControls.addView(roundButton(CarIcons.PREV, 54) { activeMediaPrevious() }, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(10) })
+        val mediaPlay = FrameLayout(context).apply { background = gradient(accent, accent2, 50); pressable(); setOnClickListener { activeMediaToggle() } }
+        homeMediaPlayIcon = ImageView(context)
+        mediaPlay.addView(homeMediaPlayIcon, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
+        mediaControls.addView(mediaPlay, LinearLayout.LayoutParams(dp(58), dp(58)).apply { marginEnd = dp(10) })
+        mediaControls.addView(roundButton(CarIcons.NEXT, 54) { activeMediaNext() }, LinearLayout.LayoutParams(dp(54), dp(54)))
+        homeMediaPanel.addView(mediaTop, LinearLayout.LayoutParams(MATCH, WRAP))
+        homeMediaPanel.addView(mediaControls, LinearLayout.LayoutParams(MATCH, dp(66)).apply { topMargin = dp(14) })
+        grid.addView(dhikrPanel, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(8) })
+        grid.addView(homeMediaPanel, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(8) })
 
         hintTv = tv("", 13f, AMBER, gravity = Gravity.CENTER)
         grid.addView(hintTv, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(2) })
@@ -923,7 +954,7 @@ class CarHomePresentation(
         now.addView(roundButton(CarIcons.PREV, 52) { RadioPlayer.previous(context) }, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginEnd = dp(8) })
         val play = FrameLayout(context).apply {
             pressable()
-            setOnClickListener { RadioPlayer.togglePause() }
+            setOnClickListener { activeMediaSource = "radio"; RadioPlayer.togglePause(); refreshHomeMedia() }
         }
         rPlayIcon = ImageView(context)
         play.addView(rPlayIcon, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
@@ -938,7 +969,7 @@ class CarHomePresentation(
             background = gradient(0xFFF59E0B.toInt(), 0xFFEAB308.toInt(), 8)
             setPadding(dp(16), 0, dp(18), 0)
             pressable()
-            setOnClickListener { RadioPlayer.startPlaylist(context) }
+            setOnClickListener { activeMediaSource = "radio"; RadioPlayer.startPlaylist(context); refreshHomeMedia() }
         }
         playlist.addView(ImageView(context).apply { setImageDrawable(CarIcons.icon(CarIcons.STAR, 0xFF1F1300.toInt())) },
             LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(8) })
@@ -1396,7 +1427,7 @@ class CarHomePresentation(
                 background = if (QuranPlayer.current?.number == surah.number) gradient(withAlpha(accent, 0x88), withAlpha(accent2, 0x88), 10) else panelBg()
                 setPadding(dp(12), dp(6), dp(12), dp(6))
                 pressable()
-                setOnClickListener { QuranPlayer.play(context, surah, selectedReciter); refreshQuranState(); renderQuranSurahs() }
+                setOnClickListener { activeMediaSource = "quran"; QuranPlayer.play(context, surah, selectedReciter); refreshQuranState(); renderQuranSurahs(); refreshHomeMedia() }
             }
             row.addView(tv("%03d".format(surah.number), 15f, MUTED, bold = true), LinearLayout.LayoutParams(dp(42), WRAP))
             val title = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -1420,6 +1451,7 @@ class CarHomePresentation(
         quranNow.text = current?.let { "${it.number}. ${it.transliteration} · ${it.arabic}" } ?: "Choisissez une sourate"
         quranStatus.text = if (current == null) "Streaming audio · connexion Internet requise" else "${QuranPlayer.reciterName(selectedReciter)} · ${QuranPlayer.status}"
         quranPlayIcon.setImageDrawable(CarIcons.icon(if (QuranPlayer.playing) CarIcons.PAUSE else CarIcons.PLAY, Color.WHITE))
+        refreshHomeMedia()
     }
 
     private fun buildAgenda(): View {
@@ -1585,13 +1617,15 @@ class CarHomePresentation(
         musicNow=tv("Sélectionnez un morceau",18f,TEXT,bold=true);musicStatus=tv("Musique enregistrée sur le téléphone",13f,MUTED)
         page.addView(musicNow);page.addView(musicStatus)
         val controls=LinearLayout(context).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
-        controls.addView(roundButton(CarIcons.PREV,48){playLocalTrack(musicIndex-1)},LinearLayout.LayoutParams(dp(48),dp(48)).apply{marginEnd=dp(18)})
+        controls.addView(roundButton(CarIcons.PREV,60){activeMediaSource="music";playLocalTrack(musicIndex-1)},LinearLayout.LayoutParams(dp(60),dp(60)).apply{marginEnd=dp(18)})
         val play=FrameLayout(context).apply{pressable();setOnClickListener{toggleLocalMusic()}}
         musicPlayIcon=ImageView(context).apply{setImageDrawable(CarIcons.icon(CarIcons.PLAY,Color.WHITE))}
         play.addView(musicPlayIcon,FrameLayout.LayoutParams(dp(26),dp(26),Gravity.CENTER))
-        controls.addView(play,LinearLayout.LayoutParams(dp(56),dp(56)).apply{marginEnd=dp(18)})
-        controls.addView(roundButton(CarIcons.NEXT,48){playLocalTrack(musicIndex+1)},LinearLayout.LayoutParams(dp(48),dp(48)))
-        page.addView(controls,LinearLayout.LayoutParams(MATCH,dp(64)).apply{topMargin=dp(8);bottomMargin=dp(8)})
+        controls.addView(play,LinearLayout.LayoutParams(dp(72),dp(72)).apply{marginEnd=dp(18)})
+        controls.addView(roundButton(CarIcons.NEXT,60){activeMediaSource="music";playLocalTrack(musicIndex+1)},LinearLayout.LayoutParams(dp(60),dp(60)))
+        musicOptionsButton = roundButton(CarIcons.SETTINGS,48){showMusicOptions()}
+        controls.addView(musicOptionsButton,LinearLayout.LayoutParams(dp(48),dp(48)).apply{marginStart=dp(18)})
+        page.addView(controls,LinearLayout.LayoutParams(MATCH,dp(82)).apply{topMargin=dp(8);bottomMargin=dp(8)})
         val scroll=ScrollView(context).apply{isVerticalScrollBarEnabled=false}
         musicList=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL}
         scroll.addView(musicList,ViewGroup.LayoutParams(MATCH,WRAP));page.addView(scroll,LinearLayout.LayoutParams(MATCH,0,1f))
@@ -1632,19 +1666,133 @@ class CarHomePresentation(
             }
         }.start()
     }
+    private fun ensureMusicPlayer(): ExoPlayer {
+        musicPlayer?.let { return it }
+        return ExoPlayer.Builder(context.applicationContext).build().also { player ->
+            player.repeatMode = musicRepeatMode
+            player.shuffleModeEnabled = musicShuffle
+            player.addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    if (::musicPlayIcon.isInitialized) musicPlayIcon.setImageDrawable(CarIcons.icon(if (isPlaying) CarIcons.PAUSE else CarIcons.PLAY, Color.WHITE))
+                    refreshHomeMedia()
+                }
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    musicIndex = player.currentMediaItemIndex
+                    refreshMusicSelection()
+                    refreshHomeMedia()
+                }
+                override fun onPlaybackStateChanged(playbackState: Int) { refreshHomeMedia() }
+            })
+            musicPlayer = player
+        }
+    }
+
     private fun playLocalTrack(index:Int){
         if(localTracks.isEmpty())return
-        musicIndex=Math.floorMod(index,localTracks.size);val t=localTracks[musicIndex]
-        val player=musicPlayer?:ExoPlayer.Builder(context).build().also{musicPlayer=it}
-        player.setMediaItem(MediaItem.fromUri(t.uri));player.prepare();player.play()
-        musicNow.text=t.title;musicStatus.text=t.artist;musicPlayIcon.setImageDrawable(CarIcons.icon(CarIcons.PAUSE,Color.WHITE))
-        for(i in 0 until musicList.childCount)musicList.getChildAt(i).background=if(i==musicIndex)glass(10)else panelBg()
+        musicIndex=Math.floorMod(index,localTracks.size)
+        activeMediaSource = "music"
+        val player=ensureMusicPlayer()
+        player.setMediaItems(localTracks.map { MediaItem.fromUri(it.uri) }, musicIndex, 0L)
+        player.shuffleModeEnabled = musicShuffle
+        player.repeatMode = musicRepeatMode
+        player.prepare();player.play()
+        refreshMusicSelection()
+        refreshHomeMedia()
     }
+
+    private fun refreshMusicSelection() {
+        if (musicIndex !in localTracks.indices) return
+        val track = localTracks[musicIndex]
+        if (::musicNow.isInitialized) musicNow.text = track.title
+        if (::musicStatus.isInitialized) musicStatus.text = track.artist
+        if (::musicList.isInitialized) for(i in 0 until musicList.childCount) musicList.getChildAt(i).background=if(i==musicIndex)glass(10)else panelBg()
+    }
+
     private fun toggleLocalMusic(){
         val player=musicPlayer
         if(player==null||musicIndex<0){playLocalTrack(0);return}
-        if(player.isPlaying){player.pause();musicPlayIcon.setImageDrawable(CarIcons.icon(CarIcons.PLAY,Color.WHITE))}
-        else{player.play();musicPlayIcon.setImageDrawable(CarIcons.icon(CarIcons.PAUSE,Color.WHITE))}
+        activeMediaSource = "music"
+        if(player.isPlaying) player.pause() else player.play()
+        refreshHomeMedia()
+    }
+
+    private fun showMusicOptions() {
+        val popup = PopupMenu(context, musicOptionsButton)
+        popup.menu.add(0, 1, 0, if (musicShuffle) "✓ Lecture aléatoire" else "Lecture aléatoire")
+        popup.menu.add(0, 2, 1, if (musicRepeatMode == Player.REPEAT_MODE_ALL) "✓ Répéter toute la liste" else "Répéter toute la liste")
+        popup.menu.add(0, 3, 2, if (musicRepeatMode == Player.REPEAT_MODE_ONE) "✓ Répéter une piste" else "Répéter une piste")
+        popup.menu.add(0, 4, 3, if (musicRepeatMode == Player.REPEAT_MODE_OFF) "✓ Sans répétition" else "Sans répétition")
+        popup.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> musicShuffle = !musicShuffle
+                2 -> musicRepeatMode = Player.REPEAT_MODE_ALL
+                3 -> musicRepeatMode = Player.REPEAT_MODE_ONE
+                4 -> musicRepeatMode = Player.REPEAT_MODE_OFF
+            }
+            musicPlayer?.let { it.shuffleModeEnabled = musicShuffle; it.repeatMode = musicRepeatMode }
+            prefs.edit().putBoolean("music_shuffle", musicShuffle).putInt("music_repeat", musicRepeatMode).apply()
+            true
+        }
+        popup.show()
+    }
+
+    private fun refreshHomeMedia() {
+        if (!::homeMediaPanel.isInitialized) return
+        val active = when (activeMediaSource) {
+            "music" -> musicPlayer?.currentMediaItem != null
+            "radio" -> RadioPlayer.current != null
+            "quran" -> QuranPlayer.current != null
+            else -> false
+        }
+        dhikrPanel.visibility = if (active) View.GONE else View.VISIBLE
+        homeMediaPanel.visibility = if (active) View.VISIBLE else View.GONE
+        if (!active) return
+        when (activeMediaSource) {
+            "music" -> {
+                val track = localTracks.getOrNull(musicIndex)
+                homeMediaTitle.text = track?.title ?: "Musique"
+                homeMediaSubtitle.text = track?.artist ?: "Lecture locale"
+                homeMediaPlayIcon.setImageDrawable(CarIcons.icon(if (musicPlayer?.isPlaying == true) CarIcons.PAUSE else CarIcons.PLAY, Color.WHITE))
+            }
+            "radio" -> {
+                homeMediaTitle.text = RadioPlayer.current?.name ?: "Radio"
+                homeMediaSubtitle.text = RadioPlayer.status
+                homeMediaPlayIcon.setImageDrawable(CarIcons.icon(if (RadioPlayer.playing) CarIcons.PAUSE else CarIcons.PLAY, Color.WHITE))
+            }
+            "quran" -> {
+                val surah = QuranPlayer.current
+                homeMediaTitle.text = surah?.arabic ?: "القرآن الكريم"
+                homeMediaSubtitle.text = "${QuranPlayer.reciterName(selectedReciter)} · ${QuranPlayer.status}"
+                homeMediaPlayIcon.setImageDrawable(CarIcons.icon(if (QuranPlayer.playing) CarIcons.PAUSE else CarIcons.PLAY, Color.WHITE))
+            }
+        }
+    }
+
+    private fun activeMediaToggle() {
+        when (activeMediaSource) {
+            "music" -> toggleLocalMusic()
+            "radio" -> RadioPlayer.togglePause()
+            "quran" -> QuranPlayer.togglePause()
+        }
+        refreshHomeMedia()
+    }
+
+    private fun activeMediaNext() {
+        when (activeMediaSource) {
+            "music" -> musicPlayer?.let { if (musicIndex < localTracks.lastIndex) it.seekToNextMediaItem() else if (musicRepeatMode == Player.REPEAT_MODE_ALL) it.seekTo(0, 0L) }
+            "radio" -> RadioPlayer.next(context)
+            "quran" -> QuranPlayer.next(context)
+        }
+        refreshHomeMedia()
+    }
+
+    private fun activeMediaPrevious() {
+        when (activeMediaSource) {
+            "music" -> musicPlayer?.let { if (musicIndex > 0) it.seekToPreviousMediaItem() else if (musicRepeatMode == Player.REPEAT_MODE_ALL) it.seekTo(localTracks.lastIndex, 0L) }
+            "radio" -> RadioPlayer.previous(context)
+            "quran" -> QuranPlayer.previous(context)
+        }
+        refreshHomeMedia()
     }
 
     private fun buildYoutube(): View {
