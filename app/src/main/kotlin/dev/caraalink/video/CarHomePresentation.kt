@@ -1708,7 +1708,7 @@ class CarHomePresentation(
                     refreshHomeMedia()
                 }
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                    if (!musicSingleTrackMode) musicIndex = player.currentMediaItemIndex
+                    musicIndex = player.currentMediaItemIndex
                     refreshMusicSelection()
                     refreshHomeMedia()
                 }
