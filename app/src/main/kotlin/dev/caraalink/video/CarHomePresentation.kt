@@ -5,6 +5,9 @@ import android.app.Presentation
 import android.content.Context
 import android.content.Intent
 import android.Manifest
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.media.MediaMetadata
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
 import android.provider.MediaStore
@@ -204,6 +207,7 @@ class CarHomePresentation(
     private var musicRepeatMode = prefs.getInt("music_repeat", Player.REPEAT_MODE_ALL)
     private lateinit var musicOptionsButton: View
     private var activeMediaSource = ""
+    private var mediaSession: MediaSession? = null
     private val pages = ArrayList<View>()
     private var currentPage: View? = null
 
@@ -372,6 +376,16 @@ class CarHomePresentation(
 
     override fun onStart() {
         super.onStart()
+        mediaSession = MediaSession(context, "AA-Bridge Car Audio").apply {
+            setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
+            setCallback(object : MediaSession.Callback() {
+                override fun onPlay() { activeMediaPlay() }
+                override fun onPause() { activeMediaPause() }
+                override fun onSkipToNext() { activeMediaNext() }
+                override fun onSkipToPrevious() { activeMediaPrevious() }
+                override fun onStop() { stopActiveMedia() }
+            }, ui)
+        }
         RadioPlayer.listener = { refreshRadio(); refreshHomeMedia() }
         QuranPlayer.listener = { refreshQuranState(); refreshHomeMedia() }
         CallController.onChange = { onCallChanged() }
@@ -382,6 +396,9 @@ class CarHomePresentation(
 
     override fun onStop() {
         ui.removeCallbacksAndMessages(null)
+        mediaSession?.isActive = false
+        mediaSession?.release()
+        mediaSession = null
         RadioPlayer.listener = null
         musicPlayer?.release(); musicPlayer=null
         CallController.onChange = null
@@ -1766,25 +1783,78 @@ class CarHomePresentation(
         dhikrPanel.visibility = if (active) View.GONE else View.VISIBLE
         homeMediaPanel.visibility = if (active) View.VISIBLE else View.GONE
         if (!active) return
+        var title = "AA-Bridge"
+        var artist = ""
+        var isPlaying = false
         when (activeMediaSource) {
             "music" -> {
                 val track = localTracks.getOrNull(musicIndex)
-                homeMediaTitle.text = track?.title ?: "Musique"
-                homeMediaSubtitle.text = track?.artist ?: "Lecture locale"
-                homeMediaPlayIcon.setImageDrawable(CarIcons.icon(if (musicPlayer?.isPlaying == true) CarIcons.PAUSE else CarIcons.PLAY, Color.WHITE))
+                title = track?.title ?: "Musique"
+                artist = track?.artist ?: "Lecture locale"
+                isPlaying = musicPlayer?.isPlaying == true
+                homeMediaTitle.text = title
+                homeMediaSubtitle.text = artist
+                homeMediaPlayIcon.setImageDrawable(CarIcons.icon(if (isPlaying) CarIcons.PAUSE else CarIcons.PLAY, Color.WHITE))
             }
             "radio" -> {
-                homeMediaTitle.text = RadioPlayer.current?.name ?: "Radio"
-                homeMediaSubtitle.text = RadioPlayer.status
-                homeMediaPlayIcon.setImageDrawable(CarIcons.icon(if (RadioPlayer.playing) CarIcons.PAUSE else CarIcons.PLAY, Color.WHITE))
+                title = RadioPlayer.current?.name ?: "Radio"
+                artist = RadioPlayer.status
+                isPlaying = RadioPlayer.playing
+                homeMediaTitle.text = title
+                homeMediaSubtitle.text = artist
+                homeMediaPlayIcon.setImageDrawable(CarIcons.icon(if (isPlaying) CarIcons.PAUSE else CarIcons.PLAY, Color.WHITE))
             }
             "quran" -> {
                 val surah = QuranPlayer.current
-                homeMediaTitle.text = surah?.arabic ?: "القرآن الكريم"
-                homeMediaSubtitle.text = "${QuranPlayer.reciterName(selectedReciter)} · ${QuranPlayer.status}"
-                homeMediaPlayIcon.setImageDrawable(CarIcons.icon(if (QuranPlayer.playing) CarIcons.PAUSE else CarIcons.PLAY, Color.WHITE))
+                title = surah?.arabic ?: "القرآن الكريم"
+                artist = "${QuranPlayer.reciterName(selectedReciter)} · ${QuranPlayer.status}"
+                isPlaying = QuranPlayer.playing
+                homeMediaTitle.text = title
+                homeMediaSubtitle.text = artist
+                homeMediaPlayIcon.setImageDrawable(CarIcons.icon(if (isPlaying) CarIcons.PAUSE else CarIcons.PLAY, Color.WHITE))
             }
         }
+        updateMediaSession(title, artist, isPlaying, active)
+    }
+
+    private fun updateMediaSession(title: String, artist: String, isPlaying: Boolean, active: Boolean) {
+        val session = mediaSession ?: return
+        if (!active) {
+            session.isActive = false
+            session.setPlaybackState(PlaybackState.Builder().setState(PlaybackState.STATE_STOPPED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 0f).build())
+            return
+        }
+        session.setMetadata(MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
+            .build())
+        val actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
+            PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_STOP
+        session.setPlaybackState(PlaybackState.Builder()
+            .setActions(actions)
+            .setState(if (isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, if (isPlaying) 1f else 0f)
+            .build())
+        session.isActive = true
+    }
+
+    private fun isActiveMediaPlaying(): Boolean = when (activeMediaSource) {
+        "music" -> musicPlayer?.isPlaying == true
+        "radio" -> RadioPlayer.playing
+        "quran" -> QuranPlayer.playing
+        else -> false
+    }
+
+    private fun activeMediaPlay() { if (!isActiveMediaPlaying()) activeMediaToggle() }
+    private fun activeMediaPause() { if (isActiveMediaPlaying()) activeMediaToggle() }
+
+    private fun stopActiveMedia() {
+        when (activeMediaSource) {
+            "music" -> { musicPlayer?.stop(); musicPlayer?.clearMediaItems() }
+            "radio" -> RadioPlayer.stop()
+            "quran" -> QuranPlayer.stop()
+        }
+        activeMediaSource = ""
+        refreshHomeMedia()
     }
 
     private fun activeMediaToggle() {
