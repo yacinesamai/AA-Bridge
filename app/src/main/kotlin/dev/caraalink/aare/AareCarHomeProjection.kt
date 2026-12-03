@@ -8,22 +8,21 @@ import android.os.Looper
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
-import android.view.View
 import dev.caraalink.video.CarHomePresentation
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Hosts AA-Bridge's native car dashboard on the same kind of private virtual
- * display used by AARE, with the encoder input surface as its output.
+ * Hosts AA-Bridge's native car dashboard on a private virtual display, with
+ * the AARE video encoder's input surface as its output.
  *
- * This is deliberately an adapter only: it does not start an AAP session or
- * own the encoder. The caller remains responsible for the encoder and AAP
- * video channel lifecycle.
+ * This adapter does not start an AAP session or own the encoder. Its caller
+ * remains responsible for the encoder and AAP video-channel lifecycle.
  *
- * All lifecycle and display operations must be called on the main thread.
+ * Construct and show on the main thread. Input and teardown methods may be
+ * called from AARE's reader thread; they are marshalled to the main thread.
  */
 class AareCarHomeProjection(
-    context: Context,
+    private val context: Context,
     width: Int,
     height: Int,
     densityDpi: Int,
@@ -31,9 +30,8 @@ class AareCarHomeProjection(
     private val onOpenAa: () -> Unit,
     private val onLaunchApp: (String) -> Unit,
 ) {
-    private val mainLooper = Looper.getMainLooper()
+    private val main = Handler(Looper.getMainLooper())
     private val released = AtomicBoolean(false)
-    private val displayManager = context.getSystemService(DisplayManager::class.java)
     private val virtualDisplay: VirtualDisplay
     private var presentation: CarHomePresentation? = null
 
@@ -43,8 +41,9 @@ class AareCarHomeProjection(
         require(height > 0) { "Projection height must be positive" }
         require(densityDpi > 0) { "Projection density must be positive" }
 
+        val manager = context.getSystemService(DisplayManager::class.java)
         virtualDisplay = requireNotNull(
-            displayManager.createVirtualDisplay(
+            manager.createVirtualDisplay(
                 DISPLAY_NAME,
                 width,
                 height,
@@ -65,12 +64,7 @@ class AareCarHomeProjection(
         val display = requireNotNull(virtualDisplay.display) {
             "Virtual display is no longer available"
         }
-        val next = CarHomePresentation(
-            virtualDisplay.context ?: throw IllegalStateException("Virtual display context unavailable"),
-            display,
-            onOpenAa,
-            onLaunchApp,
-        )
+        val next = CarHomePresentation(context, display, onOpenAa, onLaunchApp)
         try {
             next.show()
             presentation = next
@@ -82,50 +76,56 @@ class AareCarHomeProjection(
 
     /** Redirects a restarted encoder to the existing virtual display. */
     fun setSurface(surface: Surface?) {
-        checkMainThread()
-        if (!released.get()) virtualDisplay.surface = surface
+        main.post {
+            if (!released.get()) virtualDisplay.surface = surface
+        }
     }
 
     /** Requests a fresh frame from the dashboard. */
     fun invalidate() {
-        checkMainThread()
-        presentation?.window?.decorView?.invalidate()
+        main.post { presentation?.window?.decorView?.invalidate() }
     }
 
-    /**
-     * Dispatches a copy because input reports may originate on AARE's reader
-     * thread and the caller retains ownership of its MotionEvent.
-     */
-    fun dispatchTouch(event: MotionEvent): Boolean {
-        checkMainThread()
-        if (released.get()) return false
-        return presentation?.window?.decorView?.dispatchTouchEvent(event) ?: false
-    }
-
-    /** Dispatches a key to the dashboard window. */
-    fun dispatchKey(event: KeyEvent): Boolean {
-        checkMainThread()
-        if (released.get()) return false
-        val decor: View = presentation?.window?.decorView ?: return false
-        return decor.dispatchKeyEvent(event)
-    }
-
-    /** Dismisses the dashboard and releases the private display. */
-    fun release() {
-        checkMainThread()
-        if (!released.compareAndSet(false, true)) return
-
-        presentation?.let { shown ->
-            runCatching { shown.dismiss() }
+    /** Copies the event because the AAP reader retains ownership of its input. */
+    fun dispatchTouch(event: MotionEvent) {
+        if (released.get()) return
+        val copy = MotionEvent.obtain(event)
+        main.post {
+            try {
+                if (!released.get()) presentation?.window?.decorView?.dispatchTouchEvent(copy)
+            } finally {
+                copy.recycle()
+            }
         }
-        presentation = null
-        runCatching { virtualDisplay.setSurface(null) }
-        virtualDisplay.release()
+    }
+
+    /** Copies and forwards a key event from AARE's reader thread. */
+    fun dispatchKey(event: KeyEvent) {
+        if (released.get()) return
+        val copy = KeyEvent.obtain(event)
+        main.post {
+            try {
+                if (!released.get()) presentation?.window?.decorView?.dispatchKeyEvent(copy)
+            } finally {
+                copy.recycle()
+            }
+        }
+    }
+
+    /** Dismisses the dashboard and releases the private display exactly once. */
+    fun release() {
+        if (!released.compareAndSet(false, true)) return
+        main.post {
+            presentation?.let { shown -> runCatching { shown.dismiss() } }
+            presentation = null
+            runCatching { virtualDisplay.setSurface(null) }
+            virtualDisplay.release()
+        }
     }
 
     private fun checkMainThread() {
-        check(Looper.myLooper() == mainLooper) {
-            "AareCarHomeProjection must be used from the main thread"
+        check(Looper.myLooper() == Looper.getMainLooper()) {
+            "AareCarHomeProjection must be constructed and shown on the main thread"
         }
     }
 
