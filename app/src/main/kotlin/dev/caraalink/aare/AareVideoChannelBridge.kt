@@ -102,7 +102,10 @@ class AareVideoChannelBridge(
                         ptsUs: Long,
                         keyFrame: Boolean,
                     ) {
-                        if (closed.get() || encoder !== next) return
+                        if (closed.get() || encoder !== next) {
+                            next.recycle(data)
+                            return
+                        }
                         target.sendFrame(data, offset, length, ptsUs, keyFrame) { next.recycle(it) }
                     }
 
@@ -112,8 +115,10 @@ class AareVideoChannelBridge(
                 },
             )
 
-            next.start()
+            // Publish the encoder before start(): MediaCodec may deliver its first
+            // asynchronous output callback as soon as start() returns.
             encoder = next
+            next.start()
             host.show(config, format, next.inputSurface)
         } catch (error: Throwable) {
             stopEncoder()
