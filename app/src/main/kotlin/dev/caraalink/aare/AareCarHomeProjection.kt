@@ -102,13 +102,10 @@ class AareCarHomeProjection(
     /** Copies and forwards a key event from AARE's reader thread. */
     fun dispatchKey(event: KeyEvent) {
         if (released.get()) return
-        val copy = KeyEvent.obtain(event)
+        // KeyEvent exposes a public copy constructor (unlike MotionEvent.obtain).
+        val copy = KeyEvent(event)
         main.post {
-            try {
-                if (!released.get()) presentation?.window?.decorView?.dispatchKeyEvent(copy)
-            } finally {
-                copy.recycle()
-            }
+            if (!released.get()) presentation?.window?.decorView?.dispatchKeyEvent(copy)
         }
     }
 
