@@ -288,6 +288,7 @@ class CarHomePresentation(
     private var phSearch = ""
     private var phArabic = false
     private var contacts: List<Contact> = emptyList()
+    private var selectedContactKey: String? = null
     private var contactsLoaded = false
     private var phoneMode = "contacts"
     private var callHistory: List<CallEntry> = emptyList()
@@ -575,7 +576,7 @@ class CarHomePresentation(
             val row = LinearLayout(c).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = if (isCur) gradient(withAlpha(accent, 0x88), withAlpha(accent2, 0x88), 8) else panelBg()
+                background = if (isCur) selectedRowBg() else panelBg()
                 setPadding(dp(12), 0, dp(6), 0)
                 pressable()
                 setOnClickListener { stopOtherMedia("radio"); activeMediaSource = "radio"; RadioPlayer.play(c, s, radioList); refreshHomeMedia() }
@@ -605,8 +606,9 @@ class CarHomePresentation(
     private fun styleChips() {
         for ((k, chip) in rChips) {
             val on = k == radioCat
-            chip.background = if (on) gradient(accent, accent2, 20) else glass(20)
-            chip.setTextColor(if (on) Color.WHITE else MUTED)
+            chip.background = if (on) selectedRowBg(20) else glass(20)
+            chip.setTextColor(if (on) TEXT else MUTED)
+            chip.animate().scaleX(if (on) 1.04f else 1f).scaleY(if (on) 1.04f else 1f).setDuration(140).start()
         }
     }
 
@@ -710,9 +712,9 @@ class CarHomePresentation(
         val top = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
 
         // time
-        val time = panelShell("").apply { gravity = Gravity.CENTER_VERTICAL }
-        clockTv = tv("", 42f, TEXT, bold = true)
-        clockSecondsTv = tv("", 18f, GOLD, bold = true)
+        val time = panelShell("").apply { gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(Color.TRANSPARENT) }
+        clockTv = tv("", 62f, TEXT, bold = true)
+        clockSecondsTv = tv("", 23f, MUTED, bold = true)
         val digitalClock = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -734,7 +736,7 @@ class CarHomePresentation(
         top.addView(time, LinearLayout.LayoutParams(0, MATCH, 1.25f))
 
         // weather
-        val weather = panelShell("").apply { gravity = Gravity.CENTER_VERTICAL }
+        val weather = panelShell("").apply { gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(Color.TRANSPARENT) }
         wCity = tv("", 15f, MUTED, bold = true)
         wIcon = ImageView(context)
         wTemp = tv("", 52f, TEXT, bold = true)
@@ -971,7 +973,7 @@ class CarHomePresentation(
             background = panelBg()
             setPadding(dp(14), dp(8), dp(14), dp(8))
         }
-        now.addView(badge(CarIcons.icon(CarIcons.RADIO, Color.WHITE), 0xFF9333EA.toInt(), 0xFFDB2777.toInt(), 52),
+        now.addView(monochromeBadge(CarIcons.icon(CarIcons.RADIO, Color.WHITE), 52),
             LinearLayout.LayoutParams(dp(60), dp(60)))
         val names = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(10), 0) }
         rNowName = tv("", 19f, TEXT, bold = true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
@@ -995,14 +997,14 @@ class CarHomePresentation(
         val playlist = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            background = gradient(0xFFF59E0B.toInt(), 0xFFEAB308.toInt(), 8)
+            background = glass(12)
             setPadding(dp(16), 0, dp(18), 0)
             pressable()
             setOnClickListener { activeMediaSource = "radio"; RadioPlayer.startPlaylist(context); refreshHomeMedia() }
         }
-        playlist.addView(ImageView(context).apply { setImageDrawable(CarIcons.icon(CarIcons.STAR, 0xFF1F1300.toInt())) },
+        playlist.addView(ImageView(context).apply { setImageDrawable(CarIcons.icon(CarIcons.STAR, TEXT)) },
             LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(8) })
-        playlist.addView(tv("Playlist favoris", 15f, 0xFF1F1300.toInt(), bold = true))
+        playlist.addView(tv("Playlist favoris", 15f, TEXT, bold = true))
         now.addView(playlist, LinearLayout.LayoutParams(WRAP, dp(48)))
         page.addView(now, LinearLayout.LayoutParams(MATCH, dp(96)).apply { topMargin = dp(6) })
 
@@ -1188,10 +1190,12 @@ class CarHomePresentation(
     private fun stylePhoneTabs() {
         if (!::phContactsTab.isInitialized || !::phCallsTab.isInitialized) return
         val contactsSelected = phoneMode == "contacts"
-        phContactsTab.background = if (contactsSelected) gradient(accent, accent2, 12) else glass(12)
-        phCallsTab.background = if (!contactsSelected) gradient(accent, accent2, 12) else glass(12)
-        phContactsTab.setTextColor(if (contactsSelected) Color.WHITE else MUTED)
-        phCallsTab.setTextColor(if (!contactsSelected) Color.WHITE else MUTED)
+        phContactsTab.background = if (contactsSelected) selectedRowBg(12) else glass(12)
+        phCallsTab.background = if (!contactsSelected) selectedRowBg(12) else glass(12)
+        phContactsTab.setTextColor(if (contactsSelected) TEXT else MUTED)
+        phCallsTab.setTextColor(if (!contactsSelected) TEXT else MUTED)
+        phContactsTab.animate().scaleX(if (contactsSelected) 1.035f else 1f).scaleY(if (contactsSelected) 1.035f else 1f).setDuration(140).start()
+        phCallsTab.animate().scaleX(if (!contactsSelected) 1.035f else 1f).scaleY(if (!contactsSelected) 1.035f else 1f).setDuration(140).start()
     }
 
     private fun rebuildPhoneKeys() {
@@ -1284,10 +1288,15 @@ class CarHomePresentation(
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = panelBg()
+                background = if (selectedContactKey == "${ct.name}|${ct.number}") selectedRowBg() else panelBg()
                 setPadding(dp(14), 0, dp(6), 0)
                 pressable()
-                setOnClickListener { phDial = ct.number; phDialName = ct.name; updateDial() }
+                setOnClickListener {
+                    selectedContactKey = "${ct.name}|${ct.number}"
+                    phDial = ct.number; phDialName = ct.name; updateDial(); renderContacts()
+                }
+                animate().scaleX(if (selectedContactKey == "${ct.name}|${ct.number}") 1.025f else 1f)
+                    .scaleY(if (selectedContactKey == "${ct.name}|${ct.number}") 1.025f else 1f).setDuration(150).start()
             }
             row.addView(avatar(ct.name, 48), LinearLayout.LayoutParams(dp(56), dp(56)))
             val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(8), 0) }
@@ -1346,8 +1355,12 @@ class CarHomePresentation(
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = panelBg()
+                background = if (selectedContactKey == "${entry.name}|${entry.number}") selectedRowBg() else panelBg()
                 setPadding(dp(12), dp(6), dp(8), dp(6))
+                pressable()
+                setOnClickListener { selectedContactKey = "${entry.name}|${entry.number}"; phDial = entry.number; phDialName = entry.name; updateDial(); renderCallHistory() }
+                animate().scaleX(if (selectedContactKey == "${entry.name}|${entry.number}") 1.025f else 1f)
+                    .scaleY(if (selectedContactKey == "${entry.name}|${entry.number}") 1.025f else 1f).setDuration(150).start()
             }
             val detail = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             detail.addView(tv(entry.name.ifBlank { entry.number }, 17f, TEXT, bold = true))
@@ -2100,9 +2113,21 @@ class CarHomePresentation(
     }
 
     private fun panelBg(): GradientDrawable = GradientDrawable().apply {
-        setColor(0x99000000.toInt())
-        cornerRadius = dp(8).toFloat()
-        setStroke(dp(1), 0x40FFFFFF)
+        setColor(0x55000000)
+        cornerRadius = dp(12).toFloat()
+        setStroke(dp(1), 0x33FFFFFF)
+    }
+
+    private fun selectedRowBg(radiusDp: Int = 12): GradientDrawable = GradientDrawable().apply {
+        setColor(0x44FFFFFF)
+        cornerRadius = dp(radiusDp).toFloat()
+        setStroke(dp(1), 0x99FFFFFF.toInt())
+    }
+
+    private fun monochromeBadge(icon: Drawable, sizeDp: Int): View = FrameLayout(context).apply {
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x334B5B70); setStroke(dp(1), 0x668A9BAD) }
+        addView(ImageView(context).apply { setImageDrawable(icon) },
+            FrameLayout.LayoutParams(dp(sizeDp * 5 / 9), dp(sizeDp * 5 / 9), Gravity.CENTER))
     }
 
     private fun roundButton(svg: String, sizeDp: Int, onClick: () -> Unit): View = FrameLayout(context).apply {
@@ -2129,10 +2154,9 @@ class CarHomePresentation(
             0xFFF97316.toInt() to 0xFFEF4444.toInt(), 0xFFA855F7.toInt() to 0xFFEC4899.toInt(),
             0xFFF59E0B.toInt() to 0xFFEAB308.toInt(),
         )
-        val (c1, c2) = palette[Math.floorMod(name.hashCode(), palette.size)]
         val letter = name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "♪"
-        return tv(letter, (sizeDp * 0.42f), Color.WHITE, bold = true, gravity = Gravity.CENTER).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(c1, c2)).apply { shape = GradientDrawable.OVAL }
+        return tv(letter, (sizeDp * 0.42f), TEXT, bold = true, gravity = Gravity.CENTER).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x554B5B70); setStroke(dp(1), 0x668A9BAD) }
         }
     }
 
@@ -2141,8 +2165,8 @@ class CarHomePresentation(
     private fun View.pressable() {
         setOnTouchListener { v, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> v.alpha = 0.72f
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.alpha = 1f
+                MotionEvent.ACTION_DOWN -> { v.alpha = 0.82f; v.animate().scaleX(1.035f).scaleY(1.035f).setDuration(110).start() }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { v.alpha = 1f; v.animate().scaleX(1f).scaleY(1f).setDuration(130).start() }
             }
             false
         }
@@ -2152,7 +2176,7 @@ class CarHomePresentation(
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
     private fun glass(radiusDp: Int): GradientDrawable = GradientDrawable().apply {
-        setColor(0x66000000.toInt())
+        setColor(0x44000000)
         cornerRadius = dp(radiusDp).toFloat()
         setStroke(dp(1), 0x40FFFFFF)
     }
