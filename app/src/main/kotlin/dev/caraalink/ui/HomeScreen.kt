@@ -170,7 +170,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally)) {
-                Telltale(painterResource(R.drawable.ic_server), stringResource(R.string.tile_engine), Lamp.ON)
+                Telltale(painterResource(R.drawable.ic_server), stringResource(R.string.tile_engine), if (connection.phase.isCarConnected()) Lamp.ON else Lamp.OFF) { context.startActivity(Intent(context, dev.caraalink.diagnostics.ConnectionDiagnosticsActivity::class.java)) }
                 val cable = carConnected && connection.link == CarLink.CABLE
                 Telltale(
                     painterResource(if (cable) R.drawable.ic_usb else R.drawable.ic_wifi),
@@ -186,8 +186,8 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
                         state == HomeState.WIFI_OFF -> Lamp.ALERT
                         else -> Lamp.OFF
                     },
-                )
-                Telltale(painterResource(R.drawable.ic_car), stringResource(R.string.tile_car), if (carConnected) Lamp.ON else Lamp.OFF)
+                ) { onOpenNearby() }
+                Telltale(painterResource(R.drawable.ic_car), stringResource(R.string.tile_car), if (carConnected) Lamp.ON else Lamp.OFF, onClick = onOpenNearby)
             }
             Spacer(Modifier.height(16.dp))
             HomeActions(state, connection, onOpenNearby)
