@@ -1,5 +1,6 @@
 package dev.caraalink.video
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Presentation
 import android.content.Context
