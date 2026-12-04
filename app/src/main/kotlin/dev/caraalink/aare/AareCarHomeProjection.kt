@@ -81,6 +81,16 @@ class AareCarHomeProjection(
         }
     }
 
+    /** Shows or hides the dashboard while the head unit switches projection focus. */
+    fun setVisible(visible: Boolean) {
+        main.post {
+            if (!released.get()) {
+                presentation?.window?.decorView?.visibility =
+                    if (visible) android.view.View.VISIBLE else android.view.View.INVISIBLE
+            }
+        }
+    }
+
     /** Requests a fresh frame from the dashboard. */
     fun invalidate() {
         main.post { presentation?.window?.decorView?.invalidate() }
