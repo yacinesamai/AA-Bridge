@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="setup_v2_eyebrow">CARGATE · FIRST-RUN SETUP</string>
-    <string name="setup_v2_welcome_title">Your connection, our way</string>
-    <string name="setup_v2_welcome_body">CarGate now uses its integrated projection engine. This short guide prepares the app to connect to your car.</string>
-    <string name="setup_v2_embedded_title">Integrated connection engine</string>
-    <string name="setup_v2_embedded_body">The Android Auto projection engine is built into CarGate. You do not need to install or open AARE separately.</string>
-    <string name="setup_v2_no_server_title">No manual server activation</string>
-    <string name="setup_v2_no_server_body">You do not need to enable developer mode or start Android Auto’s head-unit server for the integrated USB connection.</string>
+    <string name="setup_v2_eyebrow">CARGATE  /  CONNECTION WIZARD</string>
+    <string name="setup_v2_welcome_title">A better way to connect</string>
+    <string name="setup_v2_welcome_body">Let’s prepare your phone and car. Complete these quick steps once, then CarGate is ready whenever you drive.</string>
+    <string name="setup_v2_embedded_title">One connection engine</string>
+    <string name="setup_v2_embedded_body">CarGate includes its own projection engine. No separate AARE installation or manual launch is needed.</string>
+    <string name="setup_v2_no_server_title">No hidden setup steps</string>
+    <string name="setup_v2_no_server_body">For the integrated USB connection, there is no need to enable developer mode or manually start the Android Auto head-unit server.</string>
     <string name="setup_v2_begin">Start setup</string>
-    <string name="setup_v2_permissions_title">A couple of optional permissions</string>
-    <string name="setup_v2_permissions_body">We ask only for what improves the experience. Notifications are useful for connection status, but you can skip them and continue.</string>
+    <string name="setup_v2_permissions_title">Your preferences stay in your hands</string>
+    <string name="setup_v2_permissions_body">Only optional notifications are offered here. You can allow them for connection updates or skip this step without blocking CarGate.</string>
     <string name="setup_v2_notifications_title">Connection notifications</string>
     <string name="setup_v2_notifications_enabled">Notifications are already enabled.</string>
     <string name="setup_v2_notifications_optional">Allow notifications to see connection and reconnection status. This permission is optional.</string>
@@ -17,12 +17,12 @@
     <string name="setup_v2_skip">Skip for now</string>
     <string name="setup_v2_continue">Continue</string>
     <string name="setup_v2_connect_title">Connect to your car</string>
-    <string name="setup_v2_connect_body">Choose the connection method you want to use. CarGate will handle the integrated connection.</string>
+    <string name="setup_v2_connect_body">You can connect by cable or wirelessly. Choose the method that suits your car; you can use either one later.</string>
     <string name="setup_v2_usb_title">USB connection</string>
     <string name="setup_v2_usb_body">Connect your phone to the car with a data-capable USB cable. When Android asks, select CarGate and choose Always if that option appears.</string>
     <string name="setup_v2_wireless_title">Wireless connection</string>
     <string name="setup_v2_wireless_body">Keep the car screen on its phone-link page, then use Find my car. Nearby-device access is requested only when you start wireless discovery.</string>
-    <string name="setup_v2_finish">Finish and open CarGate</string>
+    <string name="setup_v2_finish">Finish setup</string>
     <string name="setup_v2_find_car">Find my car now</string>
     <string name="setup_v2_back">Back</string>
     <string name="tile_engine">AAP engine</string>
