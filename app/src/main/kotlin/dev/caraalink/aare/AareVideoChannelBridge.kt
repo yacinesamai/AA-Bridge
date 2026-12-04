@@ -25,6 +25,7 @@ class AareVideoChannelBridge(
         val fps: Int,
         val densityDpi: Int,
         val bitrate: Int = 0,
+        val codec: AareVideoCodecKind = AareVideoCodecKind.H264,
     ) {
         init {
             require(width > 0) { "Video width must be positive" }
@@ -86,6 +87,7 @@ class AareVideoChannelBridge(
                 width = format.width,
                 height = format.height,
                 fps = format.fps,
+                kind = format.codec,
                 bitrate = format.bitrate.takeIf { it > 0 }
                     ?: AareVideoEncoder.defaultBitrate(format.width, format.height, format.fps),
                 sink = object : AareVideoEncoder.Sink {
