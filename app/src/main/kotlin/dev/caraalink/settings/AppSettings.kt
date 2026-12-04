@@ -21,8 +21,16 @@ object AppSettings {
     private fun prefs(context: Context) =
         PreferenceManager.getDefaultSharedPreferences(context)
 
-    fun setupComplete(context: Context): Boolean = prefs(context).getBoolean("setup_complete", false)
-    fun setSetupComplete(context: Context, value: Boolean) = prefs(context).edit().putBoolean("setup_complete", value).apply()
+    // Version 2 migrates existing installs away from the legacy manual-server onboarding.
+    fun setupComplete(context: Context): Boolean =
+        prefs(context).getBoolean("setup_complete", false) && prefs(context).getInt("setup_version", 0) >= 2
+
+    fun setSetupComplete(context: Context, value: Boolean) {
+        prefs(context).edit().apply {
+            putBoolean("setup_complete", value)
+            if (value) putInt("setup_version", 2)
+        }.apply()
+    }
     fun devModeConfirmed(context: Context): Boolean = prefs(context).getBoolean("dev_mode_confirmed", false)
     fun setDevModeConfirmed(context: Context, value: Boolean) = prefs(context).edit().putBoolean("dev_mode_confirmed", value).apply()
     fun carConnectedOnce(context: Context): Boolean = prefs(context).getBoolean("car_connected_once", false)
