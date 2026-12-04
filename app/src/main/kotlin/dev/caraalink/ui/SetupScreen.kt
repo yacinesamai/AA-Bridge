@@ -115,7 +115,7 @@ fun SetupScreen(onDone: () -> Unit, onOpenNearby: () -> Unit) {
                             stringResource(R.string.setup_v2_no_server_body),
                         )
                         Spacer(Modifier.height(22.dp))
-                        GlowButton(stringResource(R.string.setup_v2_begin)) { page = 1 }
+                        GlowButton(text = stringResource(R.string.setup_v2_begin), onClick = { page = 1 })
                     }
                     1 -> {
                         SetupInfoCard(
@@ -129,15 +129,16 @@ fun SetupScreen(onDone: () -> Unit, onOpenNearby: () -> Unit) {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                             !context.hasNotificationsPermission()
                         ) {
-                            GlowButton(stringResource(R.string.setup_v2_allow_notifications)) {
-                                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            }
+                            GlowButton(
+                                text = stringResource(R.string.setup_v2_allow_notifications),
+                                onClick = { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                            )
                             TextButton(
                                 onClick = { page = 2 },
                                 modifier = Modifier.fillMaxWidth(),
                             ) { Text(stringResource(R.string.setup_v2_skip)) }
                         } else {
-                            GlowButton(stringResource(R.string.setup_v2_continue)) { page = 2 }
+                            GlowButton(text = stringResource(R.string.setup_v2_continue), onClick = { page = 2 })
                         }
                     }
                     else -> {
@@ -151,7 +152,7 @@ fun SetupScreen(onDone: () -> Unit, onOpenNearby: () -> Unit) {
                             stringResource(R.string.setup_v2_wireless_body),
                         )
                         Spacer(Modifier.height(22.dp))
-                        GlowButton(stringResource(R.string.setup_v2_finish)) { finishSetup() }
+                        GlowButton(text = stringResource(R.string.setup_v2_finish), onClick = { finishSetup() })
                         TextButton(
                             onClick = onOpenNearby,
                             modifier = Modifier.fillMaxWidth(),
