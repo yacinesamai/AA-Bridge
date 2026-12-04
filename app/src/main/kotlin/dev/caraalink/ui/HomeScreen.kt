@@ -46,7 +46,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.caraalink.R
-import dev.caraalink.aa.AndroidAutoServer
 import dev.caraalink.connection.CarLink
 import dev.caraalink.connection.ConnectionSnapshot
 import dev.caraalink.connection.ConnectionStateHolder
@@ -110,7 +109,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
     val state = homeState(serverRunning = false, carConnected = carConnected, wireless = connection.wireless)
     val searchName = carToRetry(connection, AppSettings.wirelessCar(context))?.name
     val carName = connection.carName ?: searchName ?: stringResource(R.string.state_connected)
-    val alert = state == HomeState.NEEDS_TAP || state == HomeState.NOT_FOUND || state == HomeState.WIFI_OFF
+    val alert = state == HomeState.NOT_FOUND || state == HomeState.WIFI_OFF
 
     Column(
         Modifier
@@ -138,14 +137,12 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
                 HomeState.SEARCHING -> StatusRing(RingMode.SPIN, car, stringResource(R.string.ring_searching))
                 HomeState.CONNECTING -> StatusRing(RingMode.SPIN, car, stringResource(R.string.ring_connecting))
                 HomeState.CONNECTED -> StatusRing(RingMode.FULL, car, stringResource(R.string.ring_connected))
-                HomeState.NEEDS_TAP -> StatusRing(RingMode.ALERT, painterResource(R.drawable.ic_touch_app), stringResource(R.string.ring_needs_tap))
                 HomeState.NOT_FOUND -> StatusRing(RingMode.ALERT, warning, stringResource(R.string.ring_not_found))
                 HomeState.WIFI_OFF -> StatusRing(RingMode.ALERT, warning, stringResource(R.string.ring_wifi_off))
             }
             Spacer(Modifier.height(22.dp))
             val title = when (state) {
                 HomeState.READY -> stringResource(R.string.home_ready_title)
-                HomeState.NEEDS_TAP -> stringResource(R.string.home_needs_tap_title)
                 HomeState.CONNECTED -> carName
                 HomeState.SEARCHING, HomeState.CONNECTING -> searchName ?: stringResource(R.string.nearby_your_car)
                 HomeState.NOT_FOUND -> if (connection.wireless == WirelessPhase.FAILED) {
@@ -157,7 +154,6 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             }
             val body = when (state) {
                 HomeState.READY -> R.string.home_ready_body
-                HomeState.NEEDS_TAP -> R.string.home_needs_tap_body
                 HomeState.CONNECTED -> R.string.home_connected_body
                 HomeState.SEARCHING -> R.string.home_searching_body
                 HomeState.CONNECTING -> R.string.home_connecting_body
@@ -167,10 +163,6 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             Text(title, style = MaterialTheme.typography.headlineMedium, color = Dash.Text, textAlign = TextAlign.Center)
             Spacer(Modifier.height(6.dp))
             Text(stringResource(body), style = MaterialTheme.typography.bodyLarge, color = Dash.Muted, textAlign = TextAlign.Center)
-            if (state == HomeState.NEEDS_TAP) {
-                Spacer(Modifier.height(20.dp))
-                MenuHint(stringResource(R.string.menu_start_server))
-            }
             if (state == HomeState.NOT_FOUND) {
                 connection.suggestion?.let { found -> Spacer(Modifier.height(18.dp)); SuggestionTile(found.name) { startWireless(context, found.address, found.name) } }
             }
@@ -212,7 +204,6 @@ private fun HomeActions(state: HomeState, connection: ConnectionSnapshot, onOpen
         HomeState.READY -> GlowButton(stringResource(R.string.home_connect_wireless), onOpenNearby)
         HomeState.SEARCHING, HomeState.CONNECTING -> DashLink(stringResource(R.string.home_use_another_car), onOpenNearby)
         HomeState.CONNECTED -> if (connection.link == CarLink.WIRELESS) DashLink(stringResource(R.string.home_disconnect)) { stopLink(context) }
-        HomeState.NEEDS_TAP -> AmberButton(stringResource(R.string.open_aa), { AndroidAutoServer.openSettings(context) })
         HomeState.NOT_FOUND -> {
             GlowButton(stringResource(R.string.home_try_again), { retryWireless(context, connection) })
             Spacer(Modifier.height(4.dp))
