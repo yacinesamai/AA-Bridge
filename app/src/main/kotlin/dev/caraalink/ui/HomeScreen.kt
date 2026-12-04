@@ -133,7 +133,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             val car = painterResource(R.drawable.ic_car)
             val warning = rememberVectorPainter(Icons.Rounded.Warning)
             when (state) {
-                HomeState.READY -> StatusRing(RingMode.IDLE, car, stringResource(R.string.ring_ready))
+                HomeState.READY, HomeState.NEEDS_TAP -> StatusRing(RingMode.IDLE, car, stringResource(R.string.ring_ready))
                 HomeState.SEARCHING -> StatusRing(RingMode.SPIN, car, stringResource(R.string.ring_searching))
                 HomeState.CONNECTING -> StatusRing(RingMode.SPIN, car, stringResource(R.string.ring_connecting))
                 HomeState.CONNECTED -> StatusRing(RingMode.FULL, car, stringResource(R.string.ring_connected))
@@ -142,7 +142,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
             }
             Spacer(Modifier.height(22.dp))
             val title = when (state) {
-                HomeState.READY -> stringResource(R.string.home_ready_title)
+                HomeState.READY, HomeState.NEEDS_TAP -> stringResource(R.string.home_ready_title)
                 HomeState.CONNECTED -> carName
                 HomeState.SEARCHING, HomeState.CONNECTING -> searchName ?: stringResource(R.string.nearby_your_car)
                 HomeState.NOT_FOUND -> if (connection.wireless == WirelessPhase.FAILED) {
@@ -153,7 +153,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
                 HomeState.WIFI_OFF -> stringResource(R.string.home_wifi_off_title)
             }
             val body = when (state) {
-                HomeState.READY -> R.string.home_ready_body
+                HomeState.READY, HomeState.NEEDS_TAP -> R.string.home_ready_body
                 HomeState.CONNECTED -> R.string.home_connected_body
                 HomeState.SEARCHING -> R.string.home_searching_body
                 HomeState.CONNECTING -> R.string.home_connecting_body
@@ -201,7 +201,7 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenNearby: () -> Unit, showSupport
 private fun HomeActions(state: HomeState, connection: ConnectionSnapshot, onOpenNearby: () -> Unit) {
     val context = LocalContext.current
     when (state) {
-        HomeState.READY -> GlowButton(stringResource(R.string.home_connect_wireless), onOpenNearby)
+        HomeState.READY, HomeState.NEEDS_TAP -> GlowButton(stringResource(R.string.home_connect_wireless), onOpenNearby)
         HomeState.SEARCHING, HomeState.CONNECTING -> DashLink(stringResource(R.string.home_use_another_car), onOpenNearby)
         HomeState.CONNECTED -> if (connection.link == CarLink.WIRELESS) DashLink(stringResource(R.string.home_disconnect)) { stopLink(context) }
         HomeState.NOT_FOUND -> {
