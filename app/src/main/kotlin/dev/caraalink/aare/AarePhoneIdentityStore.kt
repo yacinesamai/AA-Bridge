@@ -115,17 +115,6 @@ class AarePhoneIdentityStore(context: Context) {
         return PhoneIdentity(certificate, privateKey, chain.drop(1))
     }
 
-    private fun verifyGoogleCertificateChain(chain: List<X509Certificate>) {
-        val leaf = chain.firstOrNull() ?: error("Google-issued identity has no leaf certificate")
-        val googleCa = chain.firstOrNull { sha256(it.encoded) == GOOGLE_CA_SHA256 }
-            ?: error("phone certificate is not chained to the pinned Google Automotive Link CA")
-        require(leaf.issuerX500Principal == googleCa.subjectX500Principal) {
-            "phone certificate issuer does not match the pinned Google Automotive Link CA"
-        }
-        googleCa.checkValidity(Date())
-        leaf.verify(googleCa.publicKey)
-    }
-
     private fun verifyKeyPair(certificate: X509Certificate, privateKey: PrivateKey) {
         val signatureAlgorithm = when (privateKey.algorithm.uppercase()) {
             "RSA" -> "SHA256withRSA"
@@ -228,5 +217,19 @@ class AarePhoneIdentityStore(context: Context) {
         private const val REFRESH_BEFORE_EXPIRY_MS = 14L * 24 * 60 * 60 * 1000
         private const val GOOGLE_CA_SHA256 = "49e52efc13ad2ed09f204c3b10698bd84bb7105f510558aa14b8119a5c4ad17f"
         private const val CERTIFICATE_BASE = "https://raw.githubusercontent.com/iscle/android-auto-certificates/main/android-auto/latest"
+
+        /** Verifies the issuer chain against the pinned Google Automotive Link CA. */
+        internal fun verifyGoogleCertificateChain(chain: List<X509Certificate>) {
+            val leaf = chain.firstOrNull() ?: error("Google-issued identity has no leaf certificate")
+            val googleCa = chain.firstOrNull { certificate ->
+                MessageDigest.getInstance("SHA-256").digest(certificate.encoded)
+                    .joinToString("") { "%02x".format(it) } == GOOGLE_CA_SHA256
+            } ?: error("phone certificate is not chained to the pinned Google Automotive Link CA")
+            require(leaf.issuerX500Principal == googleCa.subjectX500Principal) {
+                "phone certificate issuer does not match the pinned Google Automotive Link CA"
+            }
+            googleCa.checkValidity(Date())
+            leaf.verify(googleCa.publicKey)
+        }
     }
 }
