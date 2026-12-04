@@ -3,7 +3,7 @@ package dev.caraalink.aare
 import aap_protobuf.service.ServiceOuterClass.Service
 import aap_protobuf.service.inputsource.InputSourceServiceOuterClass.InputSourceService.TouchPad
 import aap_protobuf.service.inputsource.message.InputReportOuterClass.InputReport
-import net.protux.aare.aap.channels.InputChannel
+import net.prototux.aare.aap.channels.InputChannel
 
 /**
  * Exposes AARE's head-unit input channel to AA-Bridge without coupling the
