@@ -319,7 +319,6 @@ class UsbLinkForegroundService : Service() {
                 handler.post {
                     if (aareController !== controller) return@post
                     Log.w(TAG, "embedded AAP session closed: $reason", error)
-                    aareController = null
                     aareRuntime = null
                     runtime.close()
                     val detail = when {
@@ -327,7 +326,10 @@ class UsbLinkForegroundService : Service() {
                         !error?.message.isNullOrBlank() -> error?.message ?: reason
                         else -> reason
                     }
+                    // Keep the controller reference through the state notification: the generic
+                    // error listener must not stop the service before AAP's retry policy runs.
                     ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.ERROR, lastError = detail) }
+                    aareController = null
                     if (!stopping && isTransportIoFailure(reason) && pendingAccessory != null) scheduleTransportReconnect()
                     else stopSelfCleanly()
                 }
