@@ -2,7 +2,7 @@ package dev.caraalink.aare
 
 import aap_protobuf.service.media.sink.message.VideoConfigurationOuterClass.VideoConfiguration
 import aap_protobuf.service.media.shared.message.UiConfigOuterClass.UiConfig
-import net.protux.aare.aap.channels.VideoChannel
+import net.prototux.aare.aap.channels.VideoChannel
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
