@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="setup_v2_eyebrow">CARGATE · الإعداد الأول</string>
-    <string name="setup_v2_welcome_title">الاتصال بطريقتنا</string>
-    <string name="setup_v2_welcome_body">يستخدم CarGate الآن محرك الاتصال المدمج داخله. سيرشدك هذا الدليل المختصر لتجهيز التطبيق والاتصال بسيارتك.</string>
-    <string name="setup_v2_embedded_title">محرك اتصال مدمج</string>
-    <string name="setup_v2_embedded_body">محرك عرض Android Auto مدمج في CarGate. لا تحتاج إلى تثبيت أو فتح AARE بشكل منفصل.</string>
-    <string name="setup_v2_no_server_title">لا حاجة لتشغيل الخادم يدويًا</string>
-    <string name="setup_v2_no_server_body">لا تحتاج إلى تفعيل وضع المطوّر أو تشغيل خادم Android Auto يدويًا للاتصال عبر USB باستخدام المحرك المدمج.</string>
+    <string name="setup_v2_eyebrow">CARGATE  /  معالج الاتصال</string>
+    <string name="setup_v2_welcome_title">اتصال أسهل بسيارتك</string>
+    <string name="setup_v2_welcome_body">لنجهّز هاتفك وسيارتك. أكمل هذه الخطوات السريعة مرة واحدة، وبعدها سيكون CarGate جاهزًا للاستخدام.</string>
+    <string name="setup_v2_embedded_title">محرك اتصال واحد</string>
+    <string name="setup_v2_embedded_body">يتضمن CarGate محرك العرض الخاص به. لا حاجة إلى تثبيت AARE أو تشغيله بشكل منفصل.</string>
+    <string name="setup_v2_no_server_title">لا توجد خطوات إعداد مخفية</string>
+    <string name="setup_v2_no_server_body">لا تحتاج إلى تفعيل وضع المطوّر أو تشغيل خادم Android Auto يدويًا عند استخدام اتصال USB المدمج.</string>
     <string name="setup_v2_begin">بدء الإعداد</string>
-    <string name="setup_v2_permissions_title">بعض الأذونات الاختيارية</string>
-    <string name="setup_v2_permissions_body">نطلب فقط الأذونات التي تحسّن الاستخدام. الإشعارات مفيدة لمعرفة حالة الاتصال، ويمكنك تخطيها ومتابعة الإعداد.</string>
+    <string name="setup_v2_permissions_title">أنت تتحكم في تفضيلاتك</string>
+    <string name="setup_v2_permissions_body">نقترح هنا الإشعارات الاختيارية فقط. يمكنك تفعيلها لمتابعة الاتصال أو تخطي هذه الخطوة دون التأثير على عمل CarGate.</string>
     <string name="setup_v2_notifications_title">إشعارات الاتصال</string>
     <string name="setup_v2_notifications_enabled">الإشعارات مفعّلة بالفعل.</string>
     <string name="setup_v2_notifications_optional">اسمح بالإشعارات لمتابعة حالة الاتصال وإعادة الاتصال. هذا الإذن اختياري.</string>
@@ -17,12 +17,12 @@
     <string name="setup_v2_skip">تخطي الآن</string>
     <string name="setup_v2_continue">متابعة</string>
     <string name="setup_v2_connect_title">الاتصال بسيارتك</string>
-    <string name="setup_v2_connect_body">اختر طريقة الاتصال المناسبة. سيتولى CarGate إدارة الاتصال المدمج.</string>
+    <string name="setup_v2_connect_body">يمكنك الاتصال بالكابل أو لاسلكيًا. اختر الطريقة المناسبة لسيارتك، ويمكنك استخدام أي منهما لاحقًا.</string>
     <string name="setup_v2_usb_title">الاتصال عبر USB</string>
     <string name="setup_v2_usb_body">صل الهاتف بالسيارة باستخدام كابل USB يدعم نقل البيانات. عند ظهور رسالة Android، اختر CarGate ثم «دائمًا» إن ظهر الخيار.</string>
     <string name="setup_v2_wireless_title">الاتصال اللاسلكي</string>
     <string name="setup_v2_wireless_body">اترك شاشة السيارة على صفحة ربط الهاتف، ثم اختر «البحث عن سيارتي». سيُطلب إذن الأجهزة القريبة فقط عند بدء البحث اللاسلكي.</string>
-    <string name="setup_v2_finish">إنهاء وفتح CarGate</string>
+    <string name="setup_v2_finish">إنهاء الإعداد</string>
     <string name="setup_v2_find_car">البحث عن سيارتي الآن</string>
     <string name="setup_v2_back">رجوع</string>
     <string name="tile_engine">محرك الاتصال</string>
