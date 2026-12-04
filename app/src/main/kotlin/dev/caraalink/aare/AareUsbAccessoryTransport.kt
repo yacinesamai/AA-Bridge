@@ -54,6 +54,10 @@ class AareUsbAccessoryTransport(
         )
 
         fun isAndroidAuto(accessory: UsbAccessory): Boolean =
-            accessory.model in ANDROID_AUTO_MODELS
+            isAndroidAutoModel(accessory.model)
+
+        /** Kept pure so accessory routing can be regression-tested without a USB device. */
+        internal fun isAndroidAutoModel(model: String?): Boolean =
+            model?.trim() in ANDROID_AUTO_MODELS
     }
 }
