@@ -14,6 +14,7 @@ import aap_protobuf.service.inputsource.message.PointerActionOuterClass.PointerA
  */
 class AareInputReportDispatcher(
     private val projection: () -> AareCarHomeProjection?,
+    private val projectionSize: () -> Pair<Int, Int>,
 ) : AareInputChannelBridge.Listener {
     @Volatile private var touchWidth = 0
     @Volatile private var touchHeight = 0
@@ -46,19 +47,22 @@ class AareInputReportDispatcher(
             else -> return
         }
         val count = touch.pointerDataCount
+        val (targetWidth, targetHeight) = projectionSize()
+        val sourceWidth = touchWidth.takeIf { it > 0 } ?: targetWidth
+        val sourceHeight = touchHeight.takeIf { it > 0 } ?: targetHeight
+        if (targetWidth <= 0 || targetHeight <= 0 || sourceWidth <= 0 || sourceHeight <= 0) return
+
         val properties = Array(count) { index ->
             MotionEvent.PointerProperties().apply {
                 id = touch.getPointerData(index).pointerId.coerceIn(0, 31)
                 toolType = MotionEvent.TOOL_TYPE_FINGER
             }
         }
-        val sourceWidth = touchWidth.takeIf { it > 0 } ?: 1
-        val sourceHeight = touchHeight.takeIf { it > 0 } ?: 1
         val coords = Array(count) { index ->
             val point = touch.getPointerData(index)
             MotionEvent.PointerCoords().apply {
-                x = point.x.toFloat() * (targetWidthFallback(sourceWidth) / sourceWidth)
-                y = point.y.toFloat() * (targetHeightFallback(sourceHeight) / sourceHeight)
+                x = (point.x.toFloat() * targetWidth / sourceWidth).coerceIn(0f, (targetWidth - 1).toFloat())
+                y = (point.y.toFloat() * targetHeight / sourceHeight).coerceIn(0f, (targetHeight - 1).toFloat())
                 pressure = 1f
                 size = 1f
             }
@@ -83,12 +87,6 @@ class AareInputReportDispatcher(
         }
         if (actionMasked == MotionEvent.ACTION_UP) downTime = 0L
     }
-
-    private fun targetWidthFallback(sourceWidth: Int): Float =
-        (projection()?.let { sourceWidth } ?: sourceWidth).toFloat()
-
-    private fun targetHeightFallback(sourceHeight: Int): Float =
-        (projection()?.let { sourceHeight } ?: sourceHeight).toFloat()
 
     private fun dispatchKeys(report: InputReport) {
         val target = projection() ?: return
