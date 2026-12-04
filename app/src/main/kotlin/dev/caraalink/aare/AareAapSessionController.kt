@@ -26,8 +26,8 @@ class AareAapSessionController(
     context: Context,
     private val peerKey: String,
     private val channels: (AapSession, ServiceDiscoveryResponse) -> List<ServiceChannel>,
-    private val onRunning: (AapSession) -> Unit = {},
-    private val onClosed: (String, Throwable?, String?) -> Unit = { _, _, _ -> },
+    private val onSessionRunning: (AapSession) -> Unit = {},
+    private val onSessionClosed: (String, Throwable?, String?) -> Unit = { _, _, _ -> },
 ) {
     private val appContext = context.applicationContext
     private val identityStore = AarePhoneIdentityStore(appContext)
@@ -93,7 +93,7 @@ class AareAapSessionController(
 
             override fun onRunning(session: AapSession) {
                 Log.i(TAG, "AARE AAP session running")
-                onRunning.invoke(session)
+                onSessionRunning.invoke(session)
             }
 
             override fun onClosed(session: AapSession, reason: String, error: Throwable?) {
@@ -103,7 +103,7 @@ class AareAapSessionController(
                 }
                 activeSession.compareAndSet(session, null)
                 Log.i(TAG, "AARE AAP session closed: $reason", error)
-                onClosed.invoke(reason, error, fingerprint)
+                onSessionClosed.invoke(reason, error, fingerprint)
             }
         }
 
