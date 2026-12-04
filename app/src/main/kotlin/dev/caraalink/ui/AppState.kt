@@ -8,9 +8,12 @@ import dev.caraalink.connection.ConnectionPhase
 
 enum class HomeState { READY, NEEDS_TAP, CONNECTED, SEARCHING, CONNECTING, NOT_FOUND, WIFI_OFF }
 
-/** The server comes first: without it nothing works, car or not. */
+/**
+ * Home status is driven by AA Bridge's own link state.
+ * Android Auto's legacy head-unit server is not a prerequisite for the embedded AAP engine.
+ * Keep [serverRunning] in the signature for callers migrating from the old state model.
+ */
 fun homeState(serverRunning: Boolean, carConnected: Boolean, wireless: WirelessPhase = WirelessPhase.IDLE): HomeState = when {
-    !serverRunning -> HomeState.NEEDS_TAP
     carConnected -> HomeState.CONNECTED
     wireless == WirelessPhase.SEARCHING || wireless == WirelessPhase.RECONNECTING -> HomeState.SEARCHING
     wireless == WirelessPhase.CONNECTING -> HomeState.CONNECTING
@@ -42,11 +45,9 @@ data class SetupProgress(
     val carConnectedOnce: Boolean,
 )
 
-/** First unfinished step, 1..4, or 5 when all are done. A running server proves developer mode is on. */
+/** First-run setup never waits for Android Auto developer mode or its legacy server. */
 fun SetupProgress.currentStep(): Int = when {
     !permissionsGranted -> 1
-    !(devModeConfirmed || serverRunning) -> 2
-    !serverRunning -> 3
-    !carConnectedOnce -> 4
-    else -> 5
+    !carConnectedOnce -> 2
+    else -> 3
 }
