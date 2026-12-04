@@ -1,9 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="500" height="160" viewBox="0 0 500 160" role="img" aria-label="AA Bridge">
-  <rect width="500" height="160" rx="24" fill="#0F766E"/>
-  <g fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M32 102 H152"/>
-    <path d="M44 102 Q92 4 140 102"/>
-    <path d="M68 102 V65 M92 102 V53 M116 102 V65"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="180" viewBox="0 0 640 180" role="img" aria-label="CarGate">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#07172D"/><stop offset="1" stop-color="#102C50"/></linearGradient><linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#55D7FF"/><stop offset="1" stop-color="#087ED0"/></linearGradient><linearGradient id="amber" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#FFD16A"/><stop offset="1" stop-color="#F39A26"/></linearGradient></defs>
+  <rect width="640" height="180" rx="28" fill="url(#bg)"/>
+  <g transform="translate(26 18)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 122 V64 C14 24 43 8 74 8s60 16 60 56v58" stroke="url(#cyan)" stroke-width="10"/><path d="M37 122 V66c0-24 15-38 37-38s37 14 37 38v56" stroke="url(#amber)" stroke-width="7"/>
+    <path d="M34 116l11-25c3-7 9-11 17-11h24c8 0 14 4 17 11l11 25v17H34z" fill="#EAF7FF" stroke="#FFFFFF" stroke-width="2"/><path d="M50 94l7-8h34l7 8 5 14H45z" fill="#12365A" stroke="none"/><path d="M42 118h15m28 0h15" stroke="#21B8F4" stroke-width="4"/><path d="M69 139l-6 17m18-17 6 17" stroke="#21B8F4" stroke-width="4"/><path d="M73 139h7l3 7H70z" fill="#FFB547" stroke="none"/>
   </g>
-  <text x="178" y="100" fill="#FFFFFF" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="58" font-weight="700" letter-spacing="-1">AA Bridge</text>
+  <text x="210" y="112" fill="#F4F9FF" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="76" font-weight="750" letter-spacing="-2">CarGate</text>
+  <text x="216" y="145" fill="#8EB6D5" font-family="Inter, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18" font-weight="500" letter-spacing="3">SMART CAR CONNECTION</text>
 </svg>

@@ -2,9 +2,9 @@
 <resources>
     <string name="setup_v2_eyebrow">AA BRIDGE · الإعداد الأول</string>
     <string name="setup_v2_welcome_title">الاتصال بطريقتنا</string>
-    <string name="setup_v2_welcome_body">يستخدم AA Bridge الآن محرك الاتصال المدمج داخله. سيرشدك هذا الدليل المختصر لتجهيز التطبيق والاتصال بسيارتك.</string>
+    <string name="setup_v2_welcome_body">يستخدم CarGate الآن محرك الاتصال المدمج داخله. سيرشدك هذا الدليل المختصر لتجهيز التطبيق والاتصال بسيارتك.</string>
     <string name="setup_v2_embedded_title">محرك اتصال مدمج</string>
-    <string name="setup_v2_embedded_body">محرك عرض Android Auto مدمج في AA Bridge. لا تحتاج إلى تثبيت أو فتح AARE بشكل منفصل.</string>
+    <string name="setup_v2_embedded_body">محرك عرض Android Auto مدمج في CarGate. لا تحتاج إلى تثبيت أو فتح AARE بشكل منفصل.</string>
     <string name="setup_v2_no_server_title">لا حاجة لتشغيل الخادم يدويًا</string>
     <string name="setup_v2_no_server_body">لا تحتاج إلى تفعيل وضع المطوّر أو تشغيل خادم Android Auto يدويًا للاتصال عبر USB باستخدام المحرك المدمج.</string>
     <string name="setup_v2_begin">بدء الإعداد</string>
@@ -17,17 +17,17 @@
     <string name="setup_v2_skip">تخطي الآن</string>
     <string name="setup_v2_continue">متابعة</string>
     <string name="setup_v2_connect_title">الاتصال بسيارتك</string>
-    <string name="setup_v2_connect_body">اختر طريقة الاتصال المناسبة. سيتولى AA Bridge إدارة الاتصال المدمج.</string>
+    <string name="setup_v2_connect_body">اختر طريقة الاتصال المناسبة. سيتولى CarGate إدارة الاتصال المدمج.</string>
     <string name="setup_v2_usb_title">الاتصال عبر USB</string>
-    <string name="setup_v2_usb_body">صل الهاتف بالسيارة باستخدام كابل USB يدعم نقل البيانات. عند ظهور رسالة Android، اختر AA Bridge ثم «دائمًا» إن ظهر الخيار.</string>
+    <string name="setup_v2_usb_body">صل الهاتف بالسيارة باستخدام كابل USB يدعم نقل البيانات. عند ظهور رسالة Android، اختر CarGate ثم «دائمًا» إن ظهر الخيار.</string>
     <string name="setup_v2_wireless_title">الاتصال اللاسلكي</string>
     <string name="setup_v2_wireless_body">اترك شاشة السيارة على صفحة ربط الهاتف، ثم اختر «البحث عن سيارتي». سيُطلب إذن الأجهزة القريبة فقط عند بدء البحث اللاسلكي.</string>
-    <string name="setup_v2_finish">إنهاء وفتح AA Bridge</string>
+    <string name="setup_v2_finish">إنهاء وفتح CarGate</string>
     <string name="setup_v2_find_car">البحث عن سيارتي الآن</string>
     <string name="setup_v2_back">رجوع</string>
     <string name="tile_engine">محرك الاتصال</string>
     <string name="help_v2_usb_q">الاتصال عبر USB لا يبدأ</string>
-    <string name="help_v2_usb_a">استخدم كابلًا يدعم نقل البيانات، واترك شاشة السيارة على صفحة ربط الهاتف، ثم وافق على طلب USB الخاص بـ AA Bridge. لا يحتاج محرك AAP المدمج إلى خادم Android Auto.</string>
+    <string name="help_v2_usb_a">استخدم كابلًا يدعم نقل البيانات، واترك شاشة السيارة على صفحة ربط الهاتف، ثم وافق على طلب USB الخاص بـ CarGate. لا يحتاج محرك AAP المدمج إلى خادم Android Auto.</string>
     <string name="help_v2_wireless_q">تعذّر العثور على السيارة لاسلكيًا</string>
     <string name="help_v2_wireless_a">اترك شاشة السيارة قيد التشغيل على صفحة ربط الهاتف، وفعّل Wi-Fi وBluetooth، ثم ابدأ البحث من «البحث عن سيارتي». قد يطلب Android إذن الأجهزة القريبة.</string>
     <string name="help_v2_permissions_q">هل يمكنني تخطي الأذونات؟</string>

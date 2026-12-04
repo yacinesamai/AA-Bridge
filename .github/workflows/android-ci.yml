@@ -46,7 +46,7 @@ jobs:
         shell: bash
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          echo "## AA-Bridge debug build" >> "$GITHUB_STEP_SUMMARY"
+          echo "## CarGate debug build" >> "$GITHUB_STEP_SUMMARY"
           echo "- Commit: `$GITHUB_SHA`" >> "$GITHUB_STEP_SUMMARY"
           echo "- APK: `app-debug.apk`" >> "$GITHUB_STEP_SUMMARY"
           echo "- SHA-256: `$(sha256sum "$APK" | cut -d ' ' -f 1)`" >> "$GITHUB_STEP_SUMMARY"
@@ -54,7 +54,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
         with:
-          name: AA-Bridge-debug-${{ github.sha }}
+          name: CarGate-debug-${{ github.sha }}
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14

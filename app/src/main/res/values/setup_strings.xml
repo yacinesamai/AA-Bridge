@@ -2,9 +2,9 @@
 <resources>
     <string name="setup_v2_eyebrow">AA BRIDGE · FIRST-RUN SETUP</string>
     <string name="setup_v2_welcome_title">Your connection, our way</string>
-    <string name="setup_v2_welcome_body">AA Bridge now uses its integrated projection engine. This short guide prepares the app to connect to your car.</string>
+    <string name="setup_v2_welcome_body">CarGate now uses its integrated projection engine. This short guide prepares the app to connect to your car.</string>
     <string name="setup_v2_embedded_title">Integrated connection engine</string>
-    <string name="setup_v2_embedded_body">The Android Auto projection engine is built into AA Bridge. You do not need to install or open AARE separately.</string>
+    <string name="setup_v2_embedded_body">The Android Auto projection engine is built into CarGate. You do not need to install or open AARE separately.</string>
     <string name="setup_v2_no_server_title">No manual server activation</string>
     <string name="setup_v2_no_server_body">You do not need to enable developer mode or start Android Auto’s head-unit server for the integrated USB connection.</string>
     <string name="setup_v2_begin">Start setup</string>
@@ -17,17 +17,17 @@
     <string name="setup_v2_skip">Skip for now</string>
     <string name="setup_v2_continue">Continue</string>
     <string name="setup_v2_connect_title">Connect to your car</string>
-    <string name="setup_v2_connect_body">Choose the connection method you want to use. AA Bridge will handle the integrated connection.</string>
+    <string name="setup_v2_connect_body">Choose the connection method you want to use. CarGate will handle the integrated connection.</string>
     <string name="setup_v2_usb_title">USB connection</string>
-    <string name="setup_v2_usb_body">Connect your phone to the car with a data-capable USB cable. When Android asks, select AA Bridge and choose Always if that option appears.</string>
+    <string name="setup_v2_usb_body">Connect your phone to the car with a data-capable USB cable. When Android asks, select CarGate and choose Always if that option appears.</string>
     <string name="setup_v2_wireless_title">Wireless connection</string>
     <string name="setup_v2_wireless_body">Keep the car screen on its phone-link page, then use Find my car. Nearby-device access is requested only when you start wireless discovery.</string>
-    <string name="setup_v2_finish">Finish and open AA Bridge</string>
+    <string name="setup_v2_finish">Finish and open CarGate</string>
     <string name="setup_v2_find_car">Find my car now</string>
     <string name="setup_v2_back">Back</string>
     <string name="tile_engine">AAP engine</string>
     <string name="help_v2_usb_q">USB connection does not start</string>
-    <string name="help_v2_usb_a">Use a data-capable cable, keep the car screen on its phone-link page, and accept the Android USB prompt for AA Bridge. The integrated AAP engine does not require the Android Auto head-unit server.</string>
+    <string name="help_v2_usb_a">Use a data-capable cable, keep the car screen on its phone-link page, and accept the Android USB prompt for CarGate. The integrated AAP engine does not require the Android Auto head-unit server.</string>
     <string name="help_v2_wireless_q">Wireless connection cannot find the car</string>
     <string name="help_v2_wireless_a">Keep the car screen awake on its phone-link page, turn Wi-Fi and Bluetooth on, then start discovery from Find my car. Android may request Nearby devices permission.</string>
     <string name="help_v2_permissions_q">Can I skip permissions?</string>

@@ -1,20 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- The bridge mark from docs/logo.svg, centred in the adaptive-icon safe zone. -->
-    <group
-        android:scaleX="0.45"
-        android:scaleY="0.45"
-        android:translateX="12.6"
-        android:translateY="19.15">
-        <path
-            android:pathData="M32,102 H152 M44,102 Q92,4 140,102 M68,102 V65 M92,102 V53 M116,102 V65"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="12"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round" />
-    </group>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M18,77 V48 C18,22 37,12 54,12 C71,12 90,22 90,48 V77" android:fillColor="#00000000" android:strokeColor="#21B8F4" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <path android:pathData="M31,76 V49 C31,33 41,25 54,25 C67,25 77,33 77,49 V76" android:fillColor="#00000000" android:strokeColor="#FFB547" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <path android:pathData="M28,67 L36,53 C38,49 42,47 47,47 H61 C66,47 70,49 72,53 L80,67 V79 H28 Z" android:fillColor="#EAF7FF" android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineJoin="round"/>
+    <path android:pathData="M39,55 L44,50 H64 L69,55 L73,65 H35 Z" android:fillColor="#12365A"/>
+    <path android:pathData="M34,69 H44 M64,69 H74" android:strokeColor="#21B8F4" android:strokeWidth="3" android:strokeLineCap="round"/>
+    <path android:pathData="M48,82 L43,99 M60,82 L65,99" android:strokeColor="#21B8F4" android:strokeWidth="3" android:strokeLineCap="round"/>
+    <path android:pathData="M53,83 H55 L57,88 H51 Z M51,92 H57 L59,98 H49 Z" android:fillColor="#FFB547"/>
 </vector>
