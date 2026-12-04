@@ -10,7 +10,7 @@ import net.prototux.aare.aap.PhoneDescription
 import net.prototux.aare.aap.ServiceChannel
 import net.prototux.aare.aap.SessionOptions
 import net.prototux.aare.aap.Transport
-import aap_protobuf.service.control.message.ServiceDiscoveryResponse
+import aap_protobuf.service.control.message.ServiceDiscoveryResponseOuterClass.ServiceDiscoveryResponse
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
 
@@ -145,10 +145,10 @@ class AareAapSessionController(
     }
 
     private object AndroidAapLog : AapLog {
-        override fun d(msg: String) = Log.d(TAG, msg)
-        override fun i(msg: String) = Log.i(TAG, msg)
-        override fun w(msg: String, t: Throwable?) = Log.w(TAG, msg, t)
-        override fun e(msg: String, t: Throwable?) = Log.e(TAG, msg, t)
+        override fun d(msg: String) { Log.d(TAG, msg) }
+        override fun i(msg: String) { Log.i(TAG, msg) }
+        override fun w(msg: String, t: Throwable?) { Log.w(TAG, msg, t) }
+        override fun e(msg: String, t: Throwable?) { Log.e(TAG, msg, t) }
     }
 
     private companion object {
