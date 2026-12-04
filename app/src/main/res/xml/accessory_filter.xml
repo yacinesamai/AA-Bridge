@@ -16,4 +16,7 @@
     <usb-accessory
         manufacturer="Neusoft"
         model="QDriveLink" />
+    <!-- Standard Android Auto AOA identities handled by the embedded AAP service. -->
+    <usb-accessory model="Android Auto" />
+    <usb-accessory model="Android Open Automotive Protocol" />
 </resources>
