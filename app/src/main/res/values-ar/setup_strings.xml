@@ -25,4 +25,5 @@
     <string name="setup_v2_finish">إنهاء وفتح AA Bridge</string>
     <string name="setup_v2_find_car">البحث عن سيارتي الآن</string>
     <string name="setup_v2_back">رجوع</string>
+    <string name="tile_engine">محرك الاتصال</string>
 </resources>
