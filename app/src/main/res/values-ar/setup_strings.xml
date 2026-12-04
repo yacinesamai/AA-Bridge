@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="setup_v2_eyebrow">AA BRIDGE · الإعداد الأول</string>
+    <string name="setup_v2_eyebrow">CARGATE · الإعداد الأول</string>
     <string name="setup_v2_welcome_title">الاتصال بطريقتنا</string>
     <string name="setup_v2_welcome_body">يستخدم CarGate الآن محرك الاتصال المدمج داخله. سيرشدك هذا الدليل المختصر لتجهيز التطبيق والاتصال بسيارتك.</string>
     <string name="setup_v2_embedded_title">محرك اتصال مدمج</string>
