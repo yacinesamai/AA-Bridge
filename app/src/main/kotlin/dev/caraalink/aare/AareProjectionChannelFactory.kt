@@ -61,7 +61,7 @@ class AareProjectionChannelFactory(
 
         val primaryInput = inputServices.firstOrNull {
             it.inputSourceService.displayId == mainDisplayId && hasPrimaryTouch(it)
-        } ?: inputServices.firstOrNull(hasPrimaryTouch)
+        } ?: inputServices.firstOrNull { candidate -> hasPrimaryTouch(candidate) }
             ?: inputServices.firstOrNull { it.inputSourceService.displayId == mainDisplayId }
             ?: inputServices.firstOrNull()
 
