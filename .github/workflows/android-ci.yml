@@ -1,7 +1,5 @@
 name: Android CI
-# Auto-labels each run in the Actions list instead of a generic "Android
-# CI" repeated for every single run: a PR build names itself after the PR
-# (number + title), anything else after the branch and short commit.
+# Give each run a useful label in the Actions list.
 run-name: >-
   ${{ github.event_name == 'pull_request'
     && format('PR #{0}: {1}', github.event.pull_request.number, github.event.pull_request.title)
@@ -44,9 +42,19 @@ jobs:
       - name: Build debug APK and run unit tests
         run: ./gradlew assembleDebug testDebugUnitTest --no-daemon
 
+      - name: Record build details
+        shell: bash
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          echo "## AA-Bridge debug build" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Commit: `$GITHUB_SHA`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- APK: `app-debug.apk`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- SHA-256: `$(sha256sum "$APK" | cut -d ' ' -f 1)`" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
         with:
-          name: app-debug
+          name: AA-Bridge-debug-${{ github.sha }}
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
           retention-days: 14
