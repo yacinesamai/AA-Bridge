@@ -365,7 +365,12 @@ class UsbLinkForegroundService : Service() {
             Log.e(TAG, "cannot open embedded AAP USB transport", error)
             stopAareSession()
             ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.ERROR, lastError = error.message ?: "Unable to open AAP USB transport") }
-            stopSelfCleanly()
+            if (!stopping && AareReconnectPolicy.shouldRetry("USB transport open failed", error) && pendingAccessory != null) {
+                Log.i(TAG, "temporary AARE USB open failure; scheduling transport reconnect")
+                scheduleTransportReconnect()
+            } else {
+                stopSelfCleanly()
+            }
         }
     }
 
