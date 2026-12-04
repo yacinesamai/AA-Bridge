@@ -23,7 +23,14 @@ class AareCarProjectionHost(
     private var projection: AareCarHomeProjection? = null
 
     @Volatile
+    private var projectionDimensions: Pair<Int, Int> = 0 to 0
+
+    @Volatile
     private var released = false
+
+    fun currentProjection(): AareCarHomeProjection? = projection
+
+    fun projectionSize(): Pair<Int, Int> = projectionDimensions
 
     override fun show(
         config: VideoConfiguration,
@@ -44,6 +51,7 @@ class AareCarProjectionHost(
                     onLaunchApp = onLaunchApp,
                 ).also {
                     projection = it
+                    projectionDimensions = format.width to format.height
                     it.show()
                 }
             }.onFailure {
@@ -77,6 +85,7 @@ class AareCarProjectionHost(
         main.post {
             projection?.release()
             projection = null
+            projectionDimensions = 0 to 0
         }
     }
 
