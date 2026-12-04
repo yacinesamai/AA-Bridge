@@ -63,6 +63,7 @@ class AareProjectionChannelFactory(
     }
 
     companion object {
+        private const val TAG = "AareProjectionChannels"
         private const val MAIN_DISPLAY = 0
     }
 }
