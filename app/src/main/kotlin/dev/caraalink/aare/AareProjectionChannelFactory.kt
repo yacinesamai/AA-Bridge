@@ -27,6 +27,7 @@ class AareProjectionChannelFactory(
     ): List<ServiceChannel> {
         val channels = ArrayList<ServiceChannel>()
         var mainVideoAdded = false
+        var mainDisplayId = 0
         val inputServices = ArrayList<Service>()
 
         for (service in response.channelsList) {
@@ -35,6 +36,7 @@ class AareProjectionChannelFactory(
                     service.mediaSinkService.videoConfigsCount > 0 &&
                     service.mediaSinkService.displayType.number == MAIN_DISPLAY &&
                     !mainVideoAdded -> {
+                    mainDisplayId = service.mediaSinkService.displayId
                     val video = VideoChannel(
                         service = service,
                         listener = videoBridge,
@@ -50,10 +52,17 @@ class AareProjectionChannelFactory(
         }
 
         // A head unit can advertise input channels for a cluster as well as the main screen.
-        // Prefer the descriptor with a primary touch screen, falling back to the first input service.
-        val primaryInput = inputServices.firstOrNull { candidate ->
-            candidate.inputSourceService.touchscreenList.any { !it.isSecondary }
-        } ?: inputServices.firstOrNull()
+        // Match the main video display first, and reject secondary/empty touch panels when possible.
+        fun hasPrimaryTouch(candidate: Service) =
+            candidate.inputSourceService.touchscreenList.any {
+                (it.width > 0 || it.height > 0) && !it.isSecondary
+            }
+
+        val primaryInput = inputServices.firstOrNull {
+            it.inputSourceService.displayId == mainDisplayId && hasPrimaryTouch(it)
+        } ?: inputServices.firstOrNull(hasPrimaryTouch)
+            ?: inputServices.firstOrNull { it.inputSourceService.displayId == mainDisplayId }
+            ?: inputServices.firstOrNull()
 
         primaryInput?.let { channels += inputBridge.createChannel(it) }
 
