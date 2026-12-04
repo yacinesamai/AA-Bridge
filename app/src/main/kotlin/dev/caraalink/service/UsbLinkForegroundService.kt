@@ -14,6 +14,7 @@ import dev.caraalink.link.CarSession
 import dev.caraalink.aare.AareAapSessionController
 import dev.caraalink.aare.AarePinnedHeadUnits
 import dev.caraalink.aare.AareProjectionRuntime
+import dev.caraalink.aare.AareReconnectPolicy
 import dev.caraalink.aare.AareUsbAccessoryTransport
 import android.hardware.usb.UsbAccessory
 import android.hardware.usb.UsbManager
@@ -348,7 +349,7 @@ class UsbLinkForegroundService : Service() {
                     aareController = null
                     if (fingerprint != null) {
                         Log.i(TAG, "waiting for explicit driver approval of the AARE certificate")
-                    } else if (!stopping && isTransportIoFailure(reason) && pendingAccessory != null) {
+                    } else if (!stopping && AareReconnectPolicy.shouldRetry(reason, error) && pendingAccessory != null) {
                         scheduleTransportReconnect()
                     } else {
                         stopSelfCleanly()
