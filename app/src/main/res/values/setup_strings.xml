@@ -25,4 +25,5 @@
     <string name="setup_v2_finish">Finish and open AA Bridge</string>
     <string name="setup_v2_find_car">Find my car now</string>
     <string name="setup_v2_back">Back</string>
+    <string name="tile_engine">AAP engine</string>
 </resources>
