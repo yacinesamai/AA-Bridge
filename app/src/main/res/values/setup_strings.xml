@@ -26,4 +26,10 @@
     <string name="setup_v2_find_car">Find my car now</string>
     <string name="setup_v2_back">Back</string>
     <string name="tile_engine">AAP engine</string>
+    <string name="help_v2_usb_q">USB connection does not start</string>
+    <string name="help_v2_usb_a">Use a data-capable cable, keep the car screen on its phone-link page, and accept the Android USB prompt for AA Bridge. The integrated AAP engine does not require the Android Auto head-unit server.</string>
+    <string name="help_v2_wireless_q">Wireless connection cannot find the car</string>
+    <string name="help_v2_wireless_a">Keep the car screen awake on its phone-link page, turn Wi-Fi and Bluetooth on, then start discovery from Find my car. Android may request Nearby devices permission.</string>
+    <string name="help_v2_permissions_q">Can I skip permissions?</string>
+    <string name="help_v2_permissions_a">Yes. Notifications are optional. Microphone, contacts, calendar, and other permissions are requested only when you use the related feature.</string>
 </resources>
