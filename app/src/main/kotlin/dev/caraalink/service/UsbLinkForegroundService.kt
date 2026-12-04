@@ -12,6 +12,7 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import dev.caraalink.link.CarSession
 import dev.caraalink.aare.AareAapSessionController
+import dev.caraalink.aare.AarePinnedHeadUnits
 import dev.caraalink.aare.AareProjectionRuntime
 import dev.caraalink.aare.AareUsbAccessoryTransport
 import android.hardware.usb.UsbAccessory
@@ -61,6 +62,8 @@ class UsbLinkForegroundService : Service() {
     // AAP owns the accessory descriptor exclusively for standard Android Auto AOA.
     private var aareController: AareAapSessionController? = null
     private var aareRuntime: AareProjectionRuntime? = null
+    private var pendingAareTrustPeerKey: String? = null
+    private var pendingAareTrustFingerprint: String? = null
     private var pendingAccessory: UsbAccessory? = null
     private var resumeActiveMode: ((UsbAccessory) -> Unit)? = null
     private var detachStopRunnable: Runnable? = null
@@ -154,6 +157,12 @@ class UsbLinkForegroundService : Service() {
                 // A replug while this service still holds a cable is the same drive, not a fresh connection.
                 val fresh = pendingAccessory == null
                 handleStart(intent) { accessory -> beginSession(accessory, fresh) }
+            }
+            ACTION_TRUST_AARE -> {
+                if (intent.getStringExtra(EXTRA_AARE_PEER_KEY) == pendingAareTrustPeerKey &&
+                    intent.getStringExtra(EXTRA_AARE_FINGERPRINT) == pendingAareTrustFingerprint
+                ) trustPendingAareHeadUnit()
+                else Log.w(TAG, "ignoring stale or mismatched AARE trust action")
             }
             ACTION_START_WIRELESS -> {
                 val address = intent.getStringExtra(EXTRA_CAR_ADDRESS)
@@ -296,6 +305,7 @@ class UsbLinkForegroundService : Service() {
         }
         Log.i(TAG, "beginAareSession: ${accessory.manufacturer}/${accessory.model}")
         val usbManager = getSystemService(UsbManager::class.java)
+        val peerKey = aareUsbPeerKey(accessory)
         val runtime = AareProjectionRuntime(
             context = this,
             onOpenAa = { launchAareAndroidAuto() },
@@ -305,13 +315,15 @@ class UsbLinkForegroundService : Service() {
         lateinit var controller: AareAapSessionController
         controller = AareAapSessionController(
             context = this,
-            peerKey = "usb:${accessory.manufacturer}:${accessory.model}",
+            peerKey = peerKey,
             channels = runtime::createChannels,
-            trustOnFirstUse = true,
+            trustOnFirstUse = false,
             onSessionRunning = {
                 handler.post {
                     if (aareController !== controller) return@post
                     Log.i(TAG, "embedded AAP session is running")
+                    pendingAareTrustPeerKey = null
+                    pendingAareTrustFingerprint = null
                     ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.STREAMING, lastError = null) }
                 }
             },
@@ -322,16 +334,25 @@ class UsbLinkForegroundService : Service() {
                     aareRuntime = null
                     runtime.close()
                     val detail = when {
-                        fingerprint != null -> "Head unit certificate changed or not trusted"
+                        fingerprint != null -> "New head-unit certificate: review the notification to trust it"
                         !error?.message.isNullOrBlank() -> error?.message ?: reason
                         else -> reason
+                    }
+                    if (fingerprint != null) {
+                        pendingAareTrustPeerKey = peerKey
+                        pendingAareTrustFingerprint = fingerprint
                     }
                     // Keep the controller reference through the state notification: the generic
                     // error listener must not stop the service before AAP's retry policy runs.
                     ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.ERROR, lastError = detail) }
                     aareController = null
-                    if (!stopping && isTransportIoFailure(reason) && pendingAccessory != null) scheduleTransportReconnect()
-                    else stopSelfCleanly()
+                    if (fingerprint != null) {
+                        Log.i(TAG, "waiting for explicit driver approval of the AARE certificate")
+                    } else if (!stopping && isTransportIoFailure(reason) && pendingAccessory != null) {
+                        scheduleTransportReconnect()
+                    } else {
+                        stopSelfCleanly()
+                    }
                 }
             },
         )
@@ -347,6 +368,28 @@ class UsbLinkForegroundService : Service() {
         }
     }
 
+    /** AARE's stable USB trust identity includes the serial when the head unit provides one. */
+    private fun aareUsbPeerKey(accessory: UsbAccessory): String =
+        "usb:${accessory.manufacturer}|${accessory.model}|${runCatching { accessory.serial }.getOrNull().orEmpty()}"
+
+    /** Trust is granted only after the driver explicitly taps the notification action. */
+    private fun trustPendingAareHeadUnit() {
+        val peerKey = pendingAareTrustPeerKey ?: return
+        val fingerprint = pendingAareTrustFingerprint ?: return
+        val accessory = pendingAccessory ?: return
+        if (peerKey != aareUsbPeerKey(accessory)) {
+            Log.w(TAG, "ignoring AARE trust request for a different USB accessory")
+            return
+        }
+        runCatching { AarePinnedHeadUnits(this).add(peerKey, fingerprint) }.onFailure {
+            Log.e(TAG, "cannot save trusted AARE head-unit certificate", it)
+            return
+        }
+        pendingAareTrustPeerKey = null
+        pendingAareTrustFingerprint = null
+        Log.i(TAG, "head unit certificate explicitly trusted; restarting AAP session")
+        beginAareSession(accessory)
+    }
     /** Detaches references first so shutdown callbacks from this session cannot affect its replacement. */
     private fun stopAareSession() {
         val controller = aareController
@@ -742,6 +785,7 @@ class UsbLinkForegroundService : Service() {
         // Drivers see this on every drive, so plain words; the raw error stays in the logs.
         val carName = wirelessTarget?.name ?: snapshot.carName ?: ""
         val statusText = when {
+            pendingAareTrustFingerprint != null -> "New car certificate — approval required"
             snapshot.link == CarLink.WIRELESS && snapshot.wireless == WirelessPhase.RECONNECTING ->
                 getString(R.string.fgs_reconnecting_wireless, carName)
             snapshot.link == CarLink.WIRELESS && snapshot.phase == ConnectionPhase.STREAMING ->
@@ -749,13 +793,25 @@ class UsbLinkForegroundService : Service() {
             else -> cableStatus(snapshot)
         }
 
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_bridge)
             .setContentTitle(getString(R.string.app_name))
             .setSubText(getString(R.string.made_by))
             .setContentText(statusText)
             .setOngoing(true)
             .setContentIntent(openAppIntent)
+        if (pendingAareTrustFingerprint != null && pendingAareTrustPeerKey != null) {
+            val trustIntent = PendingIntent.getService(
+                this, 2,
+                Intent(this, UsbLinkForegroundService::class.java)
+                    .setAction(ACTION_TRUST_AARE)
+                    .putExtra(EXTRA_AARE_PEER_KEY, pendingAareTrustPeerKey)
+                    .putExtra(EXTRA_AARE_FINGERPRINT, pendingAareTrustFingerprint),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.addAction(0, "Trust this car", trustIntent)
+        }
+        return builder
             .addAction(0, getString(R.string.fgs_stop), stopIntent)
             .build()
     }
@@ -786,6 +842,9 @@ class UsbLinkForegroundService : Service() {
         const val ACTION_START_ADB_PROBE = "dev.caraalink.service.action.START_ADB_PROBE"
         const val ACTION_STOP = "dev.caraalink.service.action.STOP"
         const val ACTION_START_SESSION = "dev.caraalink.service.action.START_SESSION"
+        const val ACTION_TRUST_AARE = "dev.caraalink.service.action.TRUST_AARE"
+        const val EXTRA_AARE_PEER_KEY = "aare_peer_key"
+        const val EXTRA_AARE_FINGERPRINT = "aare_fingerprint"
         /** A session that just failed stops the service; a leftover ERROR seen by a later update must not. */
         internal fun shouldStopOnError(previous: ConnectionPhase?, snapshot: ConnectionSnapshot): Boolean =
             snapshot.phase == ConnectionPhase.ERROR && previous != ConnectionPhase.ERROR && snapshot.link != CarLink.WIRELESS
