@@ -3,6 +3,7 @@ package dev.caraalink.aare
 import aap_protobuf.service.control.message.ServiceDiscoveryResponseOuterClass.ServiceDiscoveryResponse
 import aap_protobuf.service.ServiceOuterClass.Service
 import net.prototux.aare.aap.AapSession
+import android.util.Log
 import net.prototux.aare.aap.ServiceChannel
 import net.prototux.aare.aap.channels.InputChannel
 import net.prototux.aare.aap.channels.VideoChannel
@@ -56,10 +57,8 @@ class AareProjectionChannelFactory(
 
         primaryInput?.let { channels += inputBridge.createChannel(it) }
 
-        session.log.i(
-            "AA-Bridge AAP channels: video=${if (mainVideoAdded) "main" else "unavailable"}, " +
-                "input=${if (primaryInput != null) "main" else "unavailable"}",
-        )
+        Log.i(TAG, "AA-Bridge AAP channels: video=${if (mainVideoAdded) "main" else "unavailable"}, " +
+            "input=${if (primaryInput != null) "main" else "unavailable"}")
         return channels
     }
 
