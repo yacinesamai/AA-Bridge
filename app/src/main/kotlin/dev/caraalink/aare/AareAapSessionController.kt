@@ -85,6 +85,7 @@ class AareAapSessionController(
         if (previous != null && !previous.isClosed) {
             Log.w(TAG, "rejecting additional AARE peer while a session is active")
             runCatching { transport.close() }
+            onSessionClosed("AARE session already active", null, null)
             return
         }
 
@@ -93,6 +94,7 @@ class AareAapSessionController(
         } catch (error: Exception) {
             Log.e(TAG, "cannot load embedded AARE phone identity", error)
             runCatching { transport.close() }
+            onSessionClosed("AARE identity initialization failed", error, null)
             return
         }
 
@@ -152,6 +154,7 @@ class AareAapSessionController(
             !activeSession.compareAndSet(null, session)
         ) {
             runCatching { transport.close() }
+            onSessionClosed("AARE session ownership conflict", null, null)
             return
         }
 
@@ -161,6 +164,7 @@ class AareAapSessionController(
             activeSession.compareAndSet(session, null)
             runCatching { transport.close() }
             Log.e(TAG, "unable to start AARE AAP session", error)
+            onSessionClosed("AARE session start failed", error, null)
         }
     }
 
