@@ -99,13 +99,13 @@ enum class Lamp { ON, OFF, ALERT }
 
 /** One indicator light, like a car's instrument cluster: teal when fine, amber when it needs the driver, dim when off. */
 @Composable
-fun Telltale(icon: Painter, label: String, lamp: Lamp) {
+fun Telltale(icon: Painter, label: String, lamp: Lamp, onClick: (() -> Unit)? = null) {
     val color = when (lamp) {
         Lamp.ON -> Dash.Teal
         Lamp.ALERT -> Dash.Amber
         Lamp.OFF -> Color(0xFF34444A)
     }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = if (onClick != null) Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 4.dp) else Modifier) {
         Box(
             Modifier.size(48.dp).drawBehind {
                 if (lamp != Lamp.OFF) drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.3f), Color.Transparent)))
