@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="setup_v2_step">الخطوة %1$d من 3</string>
     <string name="setup_v2_eyebrow">CARGATE  /  معالج الاتصال</string>
     <string name="setup_v2_welcome_title">اتصال أسهل بسيارتك</string>
     <string name="setup_v2_welcome_body">لنجهّز هاتفك وسيارتك. أكمل هذه الخطوات السريعة مرة واحدة، وبعدها سيكون CarGate جاهزًا للاستخدام.</string>
