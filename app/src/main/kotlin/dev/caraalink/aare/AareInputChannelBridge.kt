@@ -8,15 +8,15 @@ import net.prototux.aare.aap.channels.InputChannel
 /**
  * Exposes AARE's head-unit input channel to AA-Bridge without coupling the
  * AAP reader thread to Android Views or the local dashboard implementation.
- *
- * The host must dispatch UI work to the main thread. Input reports are passed
- * through unchanged so coordinate and key semantics remain owned by AARE.
  */
 class AareInputChannelBridge(
     private val listener: Listener,
 ) : InputChannel.Listener {
 
     interface Listener {
+        /** Called when the selected main touchscreen's coordinate space is known. */
+        fun onTouchScreenSize(width: Int, height: Int) {}
+
         /** Called on AAP's reader thread; marshal UI operations to the main thread. */
         fun onInput(report: InputReport)
 
@@ -24,7 +24,12 @@ class AareInputChannelBridge(
         fun onTouchPadUpdate(pad: TouchPad) {}
     }
 
-    fun createChannel(service: Service): InputChannel = InputChannel(service, this)
+    fun createChannel(service: Service): InputChannel {
+        val screen = service.inputSourceService.touchscreenList.firstOrNull { !it.isSecondary }
+            ?: service.inputSourceService.touchscreenList.firstOrNull()
+        if (screen != null) listener.onTouchScreenSize(screen.width, screen.height)
+        return InputChannel(service, this)
+    }
 
     override fun onInput(report: InputReport) {
         listener.onInput(report)
