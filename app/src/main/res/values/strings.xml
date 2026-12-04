@@ -79,7 +79,7 @@
     <string name="help_ask_q">My phone asks which app to open</string>
     <string name="help_ask_a">Choose CarGate, then Always. It won\'t ask again.</string>
     <string name="help_setup_again">Run setup again</string>
-    <string name="made_by">Made by Ali Morgan</string>
+    <string name="made_by">CarGate · Independent project</string>
     <string name="about_credit">Based on CarAALink by JObersi10</string>
     <string name="about_license">Free and open source, GPL-3.0</string>
     <string name="about_source">Source code</string>
@@ -105,13 +105,13 @@
     <string name="link_cable_short">Cable</string>
 
     <!-- Support ask: Arabic on every phone, so these have no translations. -->
-    <string name="support_if_helped" translatable="false">لو الابلكيشن ساعدك واستفدت بيه</string>
-    <string name="support_popup_body" translatable="false">أنا علي، اللي عامل CarGate، وهيفضل مجاني. تقدر تدعمه بتمن فنجان قهوة، مثلاً 50 أو 100 جنيه، أو بأي مبلغ يريحك. ومفيش أي إلزام، ودعوة حلوة منك تفرق معايا زيها زي أي مبلغ.</string>
+    <string name="support_if_helped" translatable="false">إذا كان CarGate مفيدًا لك، يمكنك دعم تطويره</string>
+    <string name="support_popup_body" translatable="false">يساعد دعمك في استمرار تطوير CarGate وتحسينه. التطبيق مجاني، والدعم اختياري تمامًا وبأي مبلغ يناسبك. شكرًا لثقتك ومساندتك.</string>
     <string name="support_action" translatable="false">ادعم CarGate</string>
     <string name="support_not_now" translatable="false">مش دلوقتي</string>
     <string name="support_already" translatable="false">دعمت قبل كده</string>
     <string name="support_thanks" translatable="false">شكرًا إنك دعمت CarGate.</string>
-    <string name="support_banner" translatable="false">لو الابلكيشن ساعدك، ادعمه بتمن فنجان قهوة</string>
+    <string name="support_banner" translatable="false">إذا كان CarGate مفيدًا لك، ساهم في تطويره</string>
     <string name="support_instapay" translatable="false">InstaPay (داخل مصر)</string>
     <string name="support_paypal" translatable="false">PayPal (خارج مصر)</string>
     <string name="support_not_in_egypt" translatable="false">مش في مصر؟</string>
