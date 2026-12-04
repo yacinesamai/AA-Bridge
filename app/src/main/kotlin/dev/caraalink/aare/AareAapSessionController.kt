@@ -15,7 +15,11 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Owns the phone-side AAP session lifecycle for the embedded AARE server.
+ * Owns the phone-side AAP session lifecycle.
+ *
+ * Production transports (USB or wireless) are supplied by the connection layer.
+ * The optional loopback listener is only a developer/test ingress; it is not
+ * the normal Android Auto USB transport.
  *
  * Channel selection stays with the caller so AA-Bridge can expose its own
  * dashboard rather than importing AARE's Compose car UI. Head-unit
@@ -37,6 +41,21 @@ class AareAapSessionController(
     @Volatile
     private var server: AareLoopbackServer? = null
 
+    /**
+     * Starts AAP directly on an already-opened transport (the normal USB path).
+     * Ownership of [transport] passes to this controller.
+     */
+    @Synchronized
+    fun start(transport: Transport) {
+        if (server != null) {
+            Log.w(TAG, "direct AAP transport refused while developer listener is active")
+            runCatching { transport.close() }
+            return
+        }
+        accept(transport)
+    }
+
+    /** Starts the optional loopback developer listener; not used for USB projection. */
     @Synchronized
     @Throws(IOException::class)
     fun start(port: Int = AareLoopbackServer.DEFAULT_PORT) {
@@ -46,7 +65,7 @@ class AareAapSessionController(
         val next = AareLoopbackServer(port) { transport -> accept(transport) }
         next.start()
         server = next
-        Log.i(TAG, "embedded AARE listener started on 127.0.0.1:${next.boundPort}")
+        Log.i(TAG, "embedded AARE developer listener started on 127.0.0.1:${next.boundPort}")
     }
 
     @Synchronized
@@ -55,7 +74,7 @@ class AareAapSessionController(
         server = null
         listener?.stop()
         activeSession.getAndSet(null)?.stop()
-        Log.i(TAG, "embedded AARE listener stopped")
+        Log.i(TAG, "AAP session controller stopped")
     }
 
     fun isRunning(): Boolean = server?.boundPort != null && server?.boundPort != -1
