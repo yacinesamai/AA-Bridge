@@ -163,17 +163,17 @@ fun DashLink(text: String, onClick: () -> Unit) {
     )
 }
 
-/** The author's name, under the wordmark and at the foot of Settings. */
+/** The CarGate project identity, under the wordmark and at the foot of Settings. */
 @Composable
 fun Byline(modifier: Modifier = Modifier) {
-    // The build in every screenshot a user sends.
+    // Keep the footer focused on the project identity and build version.
     Text(
         "${stringResource(R.string.made_by)} · v${dev.caraalink.BuildConfig.VERSION_NAME} (${dev.caraalink.BuildConfig.GIT_SHA})",
         modifier, color = Dash.Muted, fontSize = 11.sp,
     )
 }
 
-/** "AA BRIDGE" wordmark with the settings gear. */
+/** CarGate wordmark with the settings gear. */
 @Composable
 fun DashTopBar(onOpenSettings: () -> Unit) {
     Row(
