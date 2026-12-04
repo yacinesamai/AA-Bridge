@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="setup_v2_eyebrow">AA BRIDGE · FIRST-RUN SETUP</string>
+    <string name="setup_v2_eyebrow">CARGATE · FIRST-RUN SETUP</string>
     <string name="setup_v2_welcome_title">Your connection, our way</string>
     <string name="setup_v2_welcome_body">CarGate now uses its integrated projection engine. This short guide prepares the app to connect to your car.</string>
     <string name="setup_v2_embedded_title">Integrated connection engine</string>
