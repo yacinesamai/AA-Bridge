@@ -92,6 +92,111 @@ private class AnalogClockView(context: Context, private val accent: Int) : View(
     }
 }
 
+
+/** One tasteful ignition sequence per app process, shown on the car's secondary display. */
+private object CarGateIntroSession { var played = false }
+
+private class CarGateStartupIntro(context: Context) : View(context) {
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val body = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val detail = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var progress = 0f
+
+    init {
+        setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 3300L
+            addUpdateListener { progress = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        canvas.drawColor(Color.rgb(5, 9, 16))
+        val cx = w * .5f
+        val light = ((progress - .38f) / .42f).coerceIn(0f, 1f)
+        glow.shader = android.graphics.RadialGradient(cx, h*.70f, w*.52f,
+            intArrayOf(Color.argb((32*light).toInt(), 95, 165, 230), Color.TRANSPARENT),
+            null, android.graphics.Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w, h, glow)
+        glow.shader = null
+
+        body.color = Color.rgb(22, 32, 45)
+        canvas.drawRoundRect(w*.27f, h*.60f, w*.73f, h*.83f, h*.055f, h*.055f, body)
+        body.color = Color.rgb(37, 51, 67)
+        canvas.drawRoundRect(w*.34f, h*.49f, w*.66f, h*.68f, h*.06f, h*.06f, body)
+        body.color = Color.rgb(8, 15, 24)
+        canvas.drawRoundRect(w*.365f, h*.515f, w*.635f, h*.645f, h*.035f, h*.035f, body)
+        body.color = Color.rgb(65, 79, 94)
+        canvas.drawRoundRect(w*.465f, h*.675f, w*.535f, h*.704f, h*.01f, h*.01f, body)
+
+        val headAlpha = (255 * light).toInt()
+        for (side in listOf(-1f, 1f)) {
+            val lx = cx + side * w*.185f
+            glow.shader = android.graphics.RadialGradient(lx, h*.705f, w*.12f,
+                intArrayOf(Color.argb((115*light).toInt(), 185, 220, 255), Color.TRANSPARENT),
+                null, android.graphics.Shader.TileMode.CLAMP)
+            canvas.drawCircle(lx, h*.705f, w*.12f, glow)
+            glow.shader = null
+            detail.color = Color.argb(headAlpha, 226, 240, 255)
+            canvas.drawRoundRect(lx-w*.043f, h*.685f, lx+w*.043f, h*.725f, h*.018f, h*.018f, detail)
+            detail.color = Color.argb((150*light).toInt(), 255, 255, 255)
+            canvas.drawRoundRect(lx-w*.032f, h*.692f, lx+w*.032f, h*.702f, h*.006f, h*.006f, detail)
+        }
+        detail.color = Color.argb((180*progress).toInt(), 220, 232, 245)
+        detail.textAlign = Paint.Align.CENTER
+        detail.textSize = h*.045f
+        detail.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+        canvas.drawText("L I V A N", cx, h*.775f, detail)
+        detail.color = Color.argb((255*progress).toInt(), 240, 245, 250)
+        detail.textSize = h*.075f
+        detail.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+        canvas.drawText("CarGate", cx, h*.23f, detail)
+        detail.color = Color.argb((170*progress).toInt(), 155, 174, 196)
+        detail.textSize = h*.022f
+        detail.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+        canvas.drawText("READY FOR THE ROAD", cx, h*.275f, detail)
+    }
+}
+
+/** Original synthesized ignition/rev effect, not a copied vehicle recording. */
+private object CarGateEngineSound {
+    fun play(context: Context) {
+        runCatching {
+            val sampleRate = 22050
+            val pcm = ShortArray(sampleRate * 24 / 10)
+            var phase = 0.0
+            for (i in pcm.indices) {
+                val t = i.toDouble() / sampleRate
+                val ramp = (t / .55).coerceIn(0.0, 1.0)
+                val decay = if (t < 1.65) 1.0 else (1.0 - (t - 1.65) / .75).coerceIn(0.0, 1.0)
+                val hz = 42.0 + 34.0*ramp - 9.0*(t/2.4)
+                phase += 2.0*Math.PI*hz/sampleRate
+                val motor = kotlin.math.sin(phase)*.55 + kotlin.math.sin(phase*2.03)*.24 +
+                    kotlin.math.sin(phase*3.07)*.12 + kotlin.math.sin(phase*4.11)*.06
+                val pulse = .78 + .22*kotlin.math.sin(phase*.5)
+                pcm[i] = (motor*pulse*decay*6500.0).toInt().coerceIn(-32768,32767).toShort()
+            }
+            val format = android.media.AudioFormat.Builder()
+                .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(sampleRate)
+                .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).build()
+            val attrs = android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+            val track = android.media.AudioTrack.Builder().setAudioAttributes(attrs).setAudioFormat(format)
+                .setBufferSizeInBytes(pcm.size*2).setTransferMode(android.media.AudioTrack.MODE_STATIC).build()
+            track.write(pcm, 0, pcm.size)
+            track.setVolume(.48f)
+            track.play()
+            Handler(Looper.getMainLooper()).postDelayed({ runCatching { track.stop(); track.release() } }, 2800L)
+        }
+    }
+}
+
 /** A rainbow bar: slide a finger to pick a hue (saturation and brightness are fixed per bar). */
 private class HueBar(
     context: Context,
@@ -371,7 +476,22 @@ class CarHomePresentation(
         setContentView(outer)
         applyTheme()
         showPage(homePage)
+        playStartupIntro(outer)
         refreshDataAsync()
+    }
+
+    private fun playStartupIntro(host: FrameLayout) {
+        if (CarGateIntroSession.played) return
+        CarGateIntroSession.played = true
+        val intro = CarGateStartupIntro(context).apply { alpha = 0f }
+        host.addView(intro, FrameLayout.LayoutParams(MATCH, MATCH))
+        intro.animate().alpha(1f).setDuration(320L).start()
+        if (!RadioPlayer.playing) ui.postDelayed({ CarGateEngineSound.play(context) }, 520L)
+        ui.postDelayed({
+            intro.animate().alpha(0f).setDuration(480L).withEndAction {
+                (intro.parent as? ViewGroup)?.removeView(intro)
+            }.start()
+        }, 3350L)
     }
 
     override fun onStart() {
