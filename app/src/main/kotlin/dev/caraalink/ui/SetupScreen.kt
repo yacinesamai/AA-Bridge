@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,7 +49,7 @@ private fun Context.hasNotificationsPermission(): Boolean =
     NotificationManagerCompat.from(this).areNotificationsEnabled()
 
 /**
- * AA Bridge's own first-run assistant.
+ * CarGate's first-run connection assistant.
  *
  * The embedded AAP engine owns USB projection; Android Auto's developer
  * head-unit server and the separate AARE app are not setup dependencies.
