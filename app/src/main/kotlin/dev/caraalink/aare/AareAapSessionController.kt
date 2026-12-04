@@ -32,6 +32,7 @@ class AareAapSessionController(
     private val channels: (AapSession, ServiceDiscoveryResponse) -> List<ServiceChannel>,
     private val onSessionRunning: (AapSession) -> Unit = {},
     private val onSessionClosed: (String, Throwable?, String?) -> Unit = { _, _, _ -> },
+    private val trustOnFirstUse: Boolean = false,
 ) {
     private val appContext = context.applicationContext
     private val identityStore = AarePhoneIdentityStore(appContext)
@@ -142,7 +143,7 @@ class AareAapSessionController(
                 sendPings = false,
                 pins = pins,
                 peerKey = peerKey,
-                trustOnFirstUse = false,
+                trustOnFirstUse = trustOnFirstUse,
                 clockNanos = SystemClock::elapsedRealtimeNanos,
             ),
         )
