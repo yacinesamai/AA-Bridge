@@ -206,9 +206,6 @@ class AarePhoneIdentityStore(context: Context) {
         .filterNot { it.startsWith("-----") }
         .joinToString("")
 
-    private fun sha256(der: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(der).joinToString("") { "%02x".format(it) }
-
     companion object {
         private const val TAG = "AarePhoneIdentity"
         private const val CERTIFICATE_FILE = "phone-cert.pem"
