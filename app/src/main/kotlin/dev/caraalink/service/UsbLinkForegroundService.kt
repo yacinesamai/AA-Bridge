@@ -769,6 +769,7 @@ class UsbLinkForegroundService : Service() {
 
     companion object {
         private const val TAG = "UsbLinkForegroundService"
+        private const val ANDROID_AUTO_PACKAGE = "com.google.android.projection.gearhead"
         private const val CHANNEL_ID = "usb_link"
         private const val NOTIFICATION_ID = 1
         private const val MAX_TRANSPORT_RECONNECT_ATTEMPTS = 4
