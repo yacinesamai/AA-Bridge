@@ -11,6 +11,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import dev.caraalink.link.CarSession
+import dev.caraalink.aare.AareAapSessionController
+import dev.caraalink.aare.AareProjectionRuntime
+import dev.caraalink.aare.AareUsbAccessoryTransport
 import android.hardware.usb.UsbAccessory
 import android.hardware.usb.UsbManager
 import android.os.Build
@@ -55,6 +58,9 @@ class UsbLinkForegroundService : Service() {
     private var sniffer: UsbSnifferDiagnostic? = null
     private var adbProbe: AdbHandshakeProbe? = null
     private var session: CarSession? = null
+    // AAP owns the accessory descriptor exclusively for standard Android Auto AOA.
+    private var aareController: AareAapSessionController? = null
+    private var aareRuntime: AareProjectionRuntime? = null
     private var pendingAccessory: UsbAccessory? = null
     private var resumeActiveMode: ((UsbAccessory) -> Unit)? = null
     private var detachStopRunnable: Runnable? = null
@@ -225,6 +231,11 @@ class UsbLinkForegroundService : Service() {
     }
 
     private fun beginSession(accessory: UsbAccessory, fresh: Boolean = false) {
+        stopAareSession()
+        if (AareUsbAccessoryTransport.isAndroidAuto(accessory)) {
+            beginAareSession(accessory)
+            return
+        }
         // Stop a wireless session while link is still WIRELESS, so its ERROR can't stop the service.
         // It keeps Android Auto running, and the cable session attaches to it (openAndroidAuto).
         if (ConnectionStateHolder.snapshot.link == CarLink.WIRELESS) {
@@ -272,7 +283,98 @@ class UsbLinkForegroundService : Service() {
         }
     }
 
+    /** Starts embedded AAP only for the standard Android Auto accessory identity. */
+    private fun beginAareSession(accessory: UsbAccessory) {
+        sniffer?.stop()
+        adbProbe?.stop()
+        session?.stop()
+        session = null
+        ConnectionStateHolder.update {
+            it.copy(link = CarLink.CABLE, wireless = WirelessPhase.IDLE, suggestion = null,
+                phase = ConnectionPhase.ATTACHED, accessoryManufacturer = accessory.manufacturer,
+                accessoryModel = accessory.model, lastError = null)
+        }
+        Log.i(TAG, "beginAareSession: ${accessory.manufacturer}/${accessory.model}")
+        val usbManager = getSystemService(UsbManager::class.java)
+        val runtime = AareProjectionRuntime(
+            context = this,
+            onOpenAa = { launchAareAndroidAuto() },
+            onLaunchApp = { packageName -> launchAarePhoneApp(packageName) },
+            onFailure = { error -> Log.e(TAG, "AARE projection adapter failed", error) },
+        )
+        lateinit var controller: AareAapSessionController
+        controller = AareAapSessionController(
+            context = this,
+            peerKey = "usb:${accessory.manufacturer}:${accessory.model}",
+            channels = runtime::createChannels,
+            trustOnFirstUse = true,
+            onSessionRunning = {
+                handler.post {
+                    if (aareController !== controller) return@post
+                    Log.i(TAG, "embedded AAP session is running")
+                    ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.STREAMING, lastError = null) }
+                }
+            },
+            onSessionClosed = { reason, error, fingerprint ->
+                handler.post {
+                    if (aareController !== controller) return@post
+                    Log.w(TAG, "embedded AAP session closed: $reason", error)
+                    aareController = null
+                    aareRuntime = null
+                    runtime.close()
+                    val detail = when {
+                        fingerprint != null -> "Head unit certificate changed or not trusted"
+                        !error?.message.isNullOrBlank() -> error?.message ?: reason
+                        else -> reason
+                    }
+                    ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.ERROR, lastError = detail) }
+                    if (!stopping && isTransportIoFailure(reason) && pendingAccessory != null) scheduleTransportReconnect()
+                    else stopSelfCleanly()
+                }
+            },
+        )
+        aareRuntime = runtime
+        aareController = controller
+        try {
+            controller.start(AareUsbAccessoryTransport(usbManager, accessory))
+        } catch (error: Exception) {
+            Log.e(TAG, "cannot open embedded AAP USB transport", error)
+            stopAareSession()
+            ConnectionStateHolder.update { it.copy(phase = ConnectionPhase.ERROR, lastError = error.message ?: "Unable to open AAP USB transport") }
+            stopSelfCleanly()
+        }
+    }
+
+    /** Detaches references first so shutdown callbacks from this session cannot affect its replacement. */
+    private fun stopAareSession() {
+        val controller = aareController
+        val runtime = aareRuntime
+        aareController = null
+        aareRuntime = null
+        runCatching { controller?.stop() }
+        runCatching { runtime?.close() }
+    }
+
+    private fun launchAareAndroidAuto() {
+        val intent = packageManager.getLaunchIntentForPackage(ANDROID_AUTO_PACKAGE)
+        if (intent == null) {
+            Log.i(TAG, "Android Auto phone UI is not installed; embedded AAP projection remains active")
+            return
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { startActivity(intent) }.onFailure { Log.w(TAG, "cannot launch Android Auto phone UI", it) }
+    }
+
+    private fun launchAarePhoneApp(packageName: String) {
+        val intent = packageManager.getLaunchIntentForPackage(packageName) ?: run {
+            Log.w(TAG, "no launch activity for phone app $packageName")
+            return
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { startActivity(intent) }.onFailure { Log.w(TAG, "cannot launch phone app $packageName", it) }
+    }
     override fun onDestroy() {
+        stopAareSession()
         closeWireless(disconnect = true)
         session?.stop()
         session = null
@@ -305,7 +407,7 @@ class UsbLinkForegroundService : Service() {
         // Wireless runs its own reconnect window; see onWirelessSessionEnded.
         if (!shouldStopOnError(previous, snapshot)) return
         // A cable session's end callback reopens or stops; stopping here left its reopen running unprotected.
-        if (session != null) return
+        if (session != null || aareController != null) return
         stopSelfCleanly()
     }
 
@@ -579,6 +681,7 @@ class UsbLinkForegroundService : Service() {
         transportReconnectRunnable?.let { handler.removeCallbacks(it) }
         transportReconnectRunnable = null
         closeWireless(disconnect = true)
+        stopAareSession()
         session?.stop()
         session = null
         // Wireless sessions leave Android Auto running for a handover; the service ending is the last owner.
