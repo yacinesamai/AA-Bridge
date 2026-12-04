@@ -42,3 +42,8 @@ protobuf {
 dependencies {
     api("com.google.protobuf:protobuf-javalite:4.36.2")
 }
+
+// Ensure Kotlin JVM outputs are packaged in the Java library artifact consumed by :app.
+tasks.named<Jar>("jar") {
+    from(layout.buildDirectory.dir("classes/kotlin/main"))
+}
