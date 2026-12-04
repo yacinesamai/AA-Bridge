@@ -37,10 +37,11 @@ class AareProjectionChannelFactory(
                     service.mediaSinkService.displayType.number == MAIN_DISPLAY &&
                     !mainVideoAdded -> {
                     mainDisplayId = service.mediaSinkService.displayId
+                    val codec = chooseVideoCodec(service)
                     val video = VideoChannel(
                         service = service,
                         listener = videoBridge,
-                        codec = MediaCodecType.MEDIA_CODEC_VIDEO_H264_BP,
+                        codec = codec,
                     )
                     videoBridge.attach(video)
                     channels += video
@@ -69,6 +70,23 @@ class AareProjectionChannelFactory(
         Log.i(TAG, "AA-Bridge AAP channels: video=${if (mainVideoAdded) "main" else "unavailable"}, " +
             "input=${if (primaryInput != null) "main" else "unavailable"}")
         return channels
+    }
+
+    private fun chooseVideoCodec(service: Service): MediaCodecType {
+        val advertised = service.mediaSinkService.videoConfigsList.map { config ->
+            if (config.hasVideoCodecType()) config.videoCodecType
+            else MediaCodecType.MEDIA_CODEC_VIDEO_H264_BP
+        }.toSet()
+
+        val candidates = listOf(
+            MediaCodecType.MEDIA_CODEC_VIDEO_AV1 to AareVideoCodecKind.AV1,
+            MediaCodecType.MEDIA_CODEC_VIDEO_H265 to AareVideoCodecKind.H265,
+            MediaCodecType.MEDIA_CODEC_VIDEO_VP9 to AareVideoCodecKind.VP9,
+            MediaCodecType.MEDIA_CODEC_VIDEO_H264_BP to AareVideoCodecKind.H264,
+        )
+        return candidates.firstOrNull { (codec, kind) ->
+            codec in advertised && AareVideoEncoder.hardwareEncodes(kind)
+        }?.first ?: MediaCodecType.MEDIA_CODEC_VIDEO_H264_BP
     }
 
     companion object {
