@@ -4,6 +4,7 @@ plugins {
     // Reuse the Kotlin Gradle plugin already loaded by the root Android build.
     id("org.jetbrains.kotlin.jvm")
     id("com.google.protobuf") version "0.9.4"
+    `java-library`
 }
 
 kotlin {
