@@ -19,7 +19,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class Station(val name: String, val url: String, val info: String = "")
+data class Station(val name: String, val url: String, val info: String = "", val fallbackUrl: String = "")
 
 /**
  * Internet radio played by the phone with ExoPlayer: one player kept alive, a very small start
@@ -46,6 +46,7 @@ object RadioPlayer {
     private var appContext: Context? = null
     private var queue: List<Station> = emptyList()
     private var errorsInRow = 0
+    private var fallbackTriedForCurrent = false
 
     private fun prefs(context: Context) = context.getSharedPreferences("radio", Context.MODE_PRIVATE)
 
@@ -55,7 +56,7 @@ object RadioPlayer {
         prefs(context).getStringSet("fav2", emptySet())!!
             .mapNotNull { e ->
                 val p = e.split("\t")
-                if (p.size >= 2) Station(p[0], p[1], p.getOrElse(2) { "" }) else null
+                if (p.size >= 2) Station(p[0], p[1], p.getOrElse(2) { "" }, p.getOrElse(3) { "" }) else null
             }
             .sortedBy { it.name.lowercase() }
 
@@ -97,12 +98,13 @@ object RadioPlayer {
     private fun ensurePlayer(app: Context): ExoPlayer {
         player?.let { return it }
         val http = DefaultHttpDataSource.Factory()
-            .setUserAgent("CarHome/1.0")
+            .setUserAgent("Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36")
+            .setDefaultRequestProperties(mapOf("Accept" to "*/*", "Icy-MetaData" to "1", "Connection" to "keep-alive"))
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(6000)
-            .setReadTimeoutMs(8000)
-        // Start after 0.4 s of audio instead of the multi-second default.
-        val load = DefaultLoadControl.Builder().setBufferDurationsMs(2000, 20000, 400, 1000).build()
+            .setConnectTimeoutMs(12000)
+            .setReadTimeoutMs(20000)
+        // Low-bitrate and slower community streams need more initial data to start reliably.
+        val load = DefaultLoadControl.Builder().setBufferDurationsMs(5000, 30000, 1500, 3000).build()
         val p = ExoPlayer.Builder(app)
             .setMediaSourceFactory(DefaultMediaSourceFactory(http))
             .setLoadControl(load)
@@ -145,6 +147,7 @@ object RadioPlayer {
         playlistMode = playlist
         queue = from
         current = s
+        fallbackTriedForCurrent = false
         status = "Connexion…"
         playing = false
         p.setMediaItem(MediaItem.fromUri(s.url))
@@ -154,10 +157,24 @@ object RadioPlayer {
     }
 
     private fun onFailed() {
+        val station = current
+        val p = player
+        // Try the broadcaster's original URL when the resolved endpoint fails.
+        if (station != null && !fallbackTriedForCurrent &&
+            station.fallbackUrl.startsWith("http") && station.fallbackUrl != station.url && p != null) {
+            fallbackTriedForCurrent = true
+            status = "Nouvel essai du flux…"
+            playing = false
+            listener?.invoke()
+            p.setMediaItem(MediaItem.fromUri(station.fallbackUrl))
+            p.prepare()
+            p.playWhenReady = true
+            return
+        }
         playing = false
         status = "Flux indisponible"
         errorsInRow++
-        player?.stop()
+        p?.stop()
         listener?.invoke()
         val ctx = appContext ?: return
         val size = (if (playlistMode) favorites(ctx) else queue).size
@@ -245,7 +262,7 @@ object RadioDirectory {
             val list = parse(body)
             if (list.isNotEmpty()) {
                 prefs(context).edit()
-                    .putString("cache_$category", list.joinToString("\n") { "${it.name}\t${it.url}\t${it.info}" })
+                    .putString("cache_$category", list.joinToString("\n") { "${it.name}\t${it.url}\t${it.info}\t${it.fallbackUrl}" })
                     .apply()
                 return list
             }
@@ -268,12 +285,13 @@ object RadioDirectory {
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
             val name = o.optString("name").trim().replace("\t", " ")
-            val url = o.optString("url_resolved").trim()
+            val url = o.optString("url_resolved").trim().ifBlank { o.optString("url").trim() }
+            val fallbackUrl = o.optString("url").trim().takeIf { it.startsWith("http") && it != url } ?: ""
             if (name.isEmpty() || !url.startsWith("http") || !seen.add(name.lowercase())) continue
             val bitrate = o.optInt("bitrate", 0)
             val codec = o.optString("codec").trim()
             val info = listOf(codec, if (bitrate > 0) "$bitrate kbps" else "").filter { it.isNotEmpty() }.joinToString(" · ")
-            out.add(Station(name, url, info))
+            out.add(Station(name, url, info, fallbackUrl))
         }
         out
     } catch (e: JSONException) {
