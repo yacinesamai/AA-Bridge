@@ -580,6 +580,7 @@ class CarHomePresentation(
                 setPadding(dp(12), 0, dp(6), 0)
                 pressable()
                 setOnClickListener { stopOtherMedia("radio"); activeMediaSource = "radio"; RadioPlayer.play(c, s, radioList); refreshHomeMedia() }
+                animate().scaleX(if (isCur) 1.025f else 1f).scaleY(if (isCur) 1.025f else 1f).setDuration(150).start()
             }
             row.addView(avatar(s.name, 52), LinearLayout.LayoutParams(dp(60), dp(60)))
             val col = LinearLayout(c).apply {
@@ -590,10 +591,10 @@ class CarHomePresentation(
             if (s.info.isNotEmpty()) col.addView(tv(s.info, 12f, MUTED))
             row.addView(col, LinearLayout.LayoutParams(0, WRAP, 1f))
             if (isCur && RadioPlayer.playing) {
-                row.addView(ImageView(c).apply { setImageDrawable(CarIcons.icon(CarIcons.PLAY, accent)) }, LinearLayout.LayoutParams(dp(20), dp(20)))
+                row.addView(ImageView(c).apply { setImageDrawable(CarIcons.icon(CarIcons.PLAY, TEXT)) }, LinearLayout.LayoutParams(dp(20), dp(20)))
             }
             val star = ImageView(c).apply {
-                setImageDrawable(CarIcons.icon(if (fav) CarIcons.STAR else CarIcons.STAR_OUTLINE, if (fav) AMBER else MUTED))
+                setImageDrawable(CarIcons.icon(if (fav) CarIcons.STAR else CarIcons.STAR_OUTLINE, if (fav) TEXT else MUTED))
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 pressable()
                 setOnClickListener { RadioPlayer.toggleFavorite(c, s) }
@@ -1127,7 +1128,7 @@ class CarHomePresentation(
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(0xF0101826.toInt())
+            setBackgroundColor(0xD0101826.toInt())
             visibility = View.GONE
             setPadding(dp(16), dp(16), dp(16), dp(16))
             setOnClickListener { }
@@ -1160,7 +1161,7 @@ class CarHomePresentation(
         val kb = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
-                setColor(0xF2101826.toInt())
+                setColor(0xD0101826.toInt())
                 cornerRadii = floatArrayOf(dp(8).toFloat(), dp(8).toFloat(), dp(8).toFloat(), dp(8).toFloat(), 0f, 0f, 0f, 0f)
             }
             setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -1362,6 +1363,7 @@ class CarHomePresentation(
                 animate().scaleX(if (selectedContactKey == "${entry.name}|${entry.number}") 1.025f else 1f)
                     .scaleY(if (selectedContactKey == "${entry.name}|${entry.number}") 1.025f else 1f).setDuration(150).start()
             }
+            row.addView(avatar(entry.name.ifBlank { entry.number }, 46), LinearLayout.LayoutParams(dp(50), dp(50)).apply { marginEnd = dp(12) })
             val detail = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             detail.addView(tv(entry.name.ifBlank { entry.number }, 17f, TEXT, bold = true))
             detail.addView(tv("${entry.typeLabel} · ${SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(entry.date))}", 13f, MUTED))
