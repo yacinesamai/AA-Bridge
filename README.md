@@ -39,7 +39,7 @@ The standard AOA USB integration is still subject to testing with the actual hea
 
 There is not yet a signed production release published in this repository. The CI workflow builds a **debug APK signed with the project's shared debug key** and stores it as a GitHub Actions artifact for 14 days.
 
-1. Open the [CarGate Actions runs](https://github.com/yacinesamai/CarGate/actions/workflows/android-ci.yml).
+1. Open the [CarGate Actions runs](https://github.com/yacinesamai/AA-Bridge/actions/workflows/android-ci.yml).
 2. Open the latest successful run on the `main` branch.
 3. In **Artifacts**, download the `CarGate-debug-...` ZIP.
 4. Extract it and install `app-debug.apk` on the phone.
@@ -79,8 +79,8 @@ This is a network request to a third-party source; it is not an upload of phone 
 Requires JDK 17 and the Android SDK (platform 34 and build-tools 34.0.0).
 
 ```bash
-git clone --recurse-submodules https://github.com/yacinesamai/CarGate.git
-cd CarGate
+git clone --recurse-submodules https://github.com/yacinesamai/AA-Bridge.git
+cd AA-Bridge
 ./gradlew assembleDebug testDebugUnitTest
 ```
 
