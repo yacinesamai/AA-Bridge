@@ -26,6 +26,18 @@ class CarAALinkApplication : Application() {
         installCrashLogger()
         startSelfLogcatCapture()
         dev.caraalink.settings.AppSettings.applyFastVideoDefaults(this)
+        // Fetch the Google-issued AAP phone identity in the background before the first car
+        // connection. The downloader verifies the pinned Google Automotive Link CA and key pair;
+        // offline devices retain the local self-signed identity for compatible head units.
+        Thread({
+            val available = runCatching {
+                dev.caraalink.aare.AarePhoneIdentityStore(this).refreshGoogleIdentityIfNeeded()
+            }.getOrDefault(false)
+            Log.i(TAG, "Google-issued embedded AAP phone identity available=$available")
+        }, "AARE-CertificatePrefetch").apply {
+            isDaemon = true
+            start()
+        }
         // Carry a previous crash's full trace into THIS launch's own log
         // file (a new file per launch -- see DiagnosticLogger.currentFile())
         // rather than leaving it stuck in whatever old file was open when it
