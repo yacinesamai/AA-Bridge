@@ -26,4 +26,10 @@
     <string name="setup_v2_find_car">البحث عن سيارتي الآن</string>
     <string name="setup_v2_back">رجوع</string>
     <string name="tile_engine">محرك الاتصال</string>
+    <string name="help_v2_usb_q">الاتصال عبر USB لا يبدأ</string>
+    <string name="help_v2_usb_a">استخدم كابلًا يدعم نقل البيانات، واترك شاشة السيارة على صفحة ربط الهاتف، ثم وافق على طلب USB الخاص بـ AA Bridge. لا يحتاج محرك AAP المدمج إلى خادم Android Auto.</string>
+    <string name="help_v2_wireless_q">تعذّر العثور على السيارة لاسلكيًا</string>
+    <string name="help_v2_wireless_a">اترك شاشة السيارة قيد التشغيل على صفحة ربط الهاتف، وفعّل Wi-Fi وBluetooth، ثم ابدأ البحث من «البحث عن سيارتي». قد يطلب Android إذن الأجهزة القريبة.</string>
+    <string name="help_v2_permissions_q">هل يمكنني تخطي الأذونات؟</string>
+    <string name="help_v2_permissions_a">نعم. الإشعارات اختيارية. يتم طلب الميكروفون وجهات الاتصال والتقويم وغيرها فقط عند استخدام الميزة المرتبطة بها.</string>
 </resources>
