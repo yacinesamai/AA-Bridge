@@ -54,6 +54,12 @@ Because debug builds use the same repository key, a newer CI APK can normally up
 4. For a standard AOA accessory, connect the USB cable and choose AA-Bridge in Android's accessory chooser if prompted. If the head unit presents a new certificate, review and explicitly approve its fingerprint through the app's notification before reconnecting.
 5. For wireless, keep the car's phone-link screen open and use **Connect without a cable** in AA-Bridge.
 
+## Phone certificate handling
+
+For embedded AAP, AA-Bridge checks for a Google Automotive Link-issued phone certificate. On first launch it attempts to retrieve the current certificate and PKCS#8 key from the public [iscle/android-auto-certificates](https://github.com/iscle/android-auto-certificates) repository. Before storing or using them, the app verifies the certificate against a pinned SHA-256 fingerprint of the Google Automotive Link CA, checks the certificate signature and verifies that the private key matches the leaf certificate. The files are kept in the app's private internal storage.
+
+This is a network request to a third-party source; it is not an upload of phone data. If the source is unavailable, AA-Bridge keeps a local self-signed fallback, which only works with head units that accept it. The head unit's own certificate is still checked separately and must be explicitly approved when it is not already trusted.
+
 ## Every drive
 
 - **USB:** connect the phone to the car. Android should route a recognised accessory attach to AA-Bridge; the foreground service then starts the matching connection path.
