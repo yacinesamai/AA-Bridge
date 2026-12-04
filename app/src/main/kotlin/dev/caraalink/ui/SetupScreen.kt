@@ -14,6 +14,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -74,7 +82,15 @@ fun SetupScreen(onDone: () -> Unit, onOpenNearby: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             BrandBar()
+            SetupProgress(page)
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+                Text(
+                    stringResource(R.string.setup_v2_step, page + 1),
+                    color = Dash.Muted,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(8.dp))
                 Text(
                     stringResource(R.string.setup_v2_eyebrow),
                     color = Dash.Teal,
@@ -178,16 +194,32 @@ fun SetupScreen(onDone: () -> Unit, onOpenNearby: () -> Unit) {
 private fun SetupInfoCard(title: String, body: String) {
     androidx.compose.material3.Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = androidx.compose.material3.CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, Dash.TileBorder),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Dash.Tile),
     ) {
-        Column(
-            Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.padding(18.dp), verticalAlignment = Alignment.Top) {
+            Box(Modifier.padding(top = 7.dp).size(9.dp).clip(CircleShape).background(Dash.Teal))
+            Spacer(Modifier.width(14.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(body, style = MaterialTheme.typography.bodyMedium, color = Dash.Muted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SetupProgress(page: Int) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        repeat(3) { step ->
+            Box(
+                Modifier.weight(1f).height(4.dp).clip(CircleShape)
+                    .background(if (step <= page) Dash.Teal else Dash.TileBorder),
+            )
         }
     }
 }
